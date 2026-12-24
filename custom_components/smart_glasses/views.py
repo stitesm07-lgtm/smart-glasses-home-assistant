@@ -839,6 +839,95 @@ _ROOM_SHORTCUT_ENTITIES = {
     "garage": {"light.stitchell_garage_lights", "sensor.outdoor_front_ram_1500_fuel_remaining", "sensor.outdoor_front_ram_1500_driving_range", "sensor.outdoor_front_ram_1500_12v_battery", "sensor.outdoor_front_ram_1500_odometer", "sensor.outdoor_front_ram_1500_front_left_tire_pressure", "sensor.outdoor_front_ram_1500_front_right_tire_pressure", "sensor.outdoor_front_ram_1500_rear_left_tire_pressure", "sensor.outdoor_front_ram_1500_rear_right_tire_pressure", "sensor.outdoor_front_ram_1500_oil_life", "device_tracker.outdoor_front_ram_1500_location"},
 }
 
+# The Home landing page calls the same narrowly scoped lighting scripts as SH-01.
+# The shared script accepts a server-selected fixture list, never a caller-supplied
+# list or arbitrary script variables. Room controls only exist for configured cards.
+_GLASS_HOME_POWER_SCRIPTS = {
+    "living": "script.stitchell_hold_living_room",
+    "kitchen": "script.stitchell_hold_kitchen",
+    "dining": "script.stitchell_hold_dining_room",
+    "master": "script.stitchell_hold_room_lights",
+    "outdoor": "script.stitchell_hold_room_lights",
+    "garage": "script.stitchell_hold_room_lights",
+}
+_GLASS_HOME_POWER_LIGHTS = {
+    "master": ("light.master_1", "light.master_2"),
+    "outdoor": (
+        "light.permanent_outdoor_lights", "light.front_patio",
+        "light.outdoor_wall_light", "light.outdoor_wall_light_2",
+        "light.permanent_outdoor_lights_2",
+    ),
+    "garage": (
+        "light.ledvance_rt_rgbw", "light.ledvance_rt_rgbw_6",
+        "light.ledvance_rt_rgbw_3", "light.ledvance_rt_rgbw_4",
+        "light.ledvance_rt_rgbw_5", "light.ledvance_rt_rgbw_2",
+    ),
+}
+_GLASS_HOME_POWER_TARGETS = frozenset(_GLASS_HOME_POWER_SCRIPTS.values())
+_GLASS_HOME_PRESET_ROOMS = {
+    "living": "living_room", "kitchen": "kitchen", "dining": "island",
+    "master": "master_bedroom_fixtures",
+}
+_GLASS_HOME_PRESET_LEVELS = {
+    "living": {"bright", "relax", "night"},
+    "kitchen": {"bright", "relax", "night", "cooking"},
+    "dining": {"bright", "relax", "night", "dining_bright", "dinner"},
+    "master": {"bright", "relax", "night"},
+}
+_GLASS_GARAGE_PRESET_TARGETS = frozenset({
+    "script.stitchell_garage_workout_mode",
+    "script.stitchell_garage_posing_mode",
+    "script.stitchell_garage_project_mode",
+})
+_GLASS_HOME_PRESET_TARGETS = frozenset({
+    "script.stitchell_apply_room_preset", "script.stitchell_resume_room_automatic",
+}) | _GLASS_GARAGE_PRESET_TARGETS
+
+
+def _configured_glass_rooms(cards: list[dict[str, Any]]) -> set[str]:
+    names = {
+        "living": "living room", "kitchen": "kitchen", "dining": "dining room",
+        "master": "master bedroom", "outdoor": "outdoor", "garage": "garage",
+    }
+    return {
+        room for card in cards for room, name in names.items()
+        if str(card.get("id", "")).lower() == room
+        or name in str(card.get("name", "")).lower()
+    }
+
+
+def _glass_home_power_data(
+    cards: list[dict[str, Any]], target_eid: str | None, raw_data: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Validate a room-power request and construct its fixed service payload."""
+    for room in _configured_glass_rooms(cards):
+        if _GLASS_HOME_POWER_SCRIPTS[room] != target_eid:
+            continue
+        if room in _GLASS_HOME_POWER_LIGHTS:
+            if raw_data == {"room": room}:
+                return {"variables": {"lights": list(_GLASS_HOME_POWER_LIGHTS[room])}}
+        elif not raw_data:
+            return {}
+    return None
+
+
+def _glass_home_preset_data(
+    cards: list[dict[str, Any]], target_eid: str | None, raw_data: dict[str, Any]
+) -> dict[str, Any] | None:
+    configured = _configured_glass_rooms(cards)
+    if target_eid in _GLASS_GARAGE_PRESET_TARGETS:
+        return {} if "garage" in configured and not raw_data else None
+    room = raw_data.get("room")
+    if not isinstance(room, str) or room not in configured or room not in _GLASS_HOME_PRESET_ROOMS:
+        return None
+    actual = _GLASS_HOME_PRESET_ROOMS[room]
+    if target_eid == "script.stitchell_resume_room_automatic":
+        return {"variables": {"room": actual}} if room != "master" and set(raw_data) == {"room"} else None
+    preset = raw_data.get("preset")
+    if target_eid == "script.stitchell_apply_room_preset" and isinstance(preset, str) and preset in _GLASS_HOME_PRESET_LEVELS[room] and set(raw_data) == {"room", "preset"}:
+        return {"variables": {"room_requested": actual, "preset_requested": preset}}
+    return None
+
 
 
 def _room_shortcut_ids(cards: list[dict[str, Any]]) -> set[str]:
@@ -861,6 +950,8 @@ def _card_entity_ids(hass: HomeAssistant, cards: list[dict[str, Any]]) -> set[st
     out.update({"sensor.outdoor_front_ram_1500_fuel_remaining", "sensor.outdoor_front_ram_1500_driving_range", "sensor.outdoor_front_ram_1500_12v_battery", "sensor.outdoor_front_ram_1500_odometer", "sensor.outdoor_front_ram_1500_front_left_tire_pressure", "sensor.outdoor_front_ram_1500_front_right_tire_pressure", "sensor.outdoor_front_ram_1500_rear_left_tire_pressure", "sensor.outdoor_front_ram_1500_rear_right_tire_pressure", "sensor.outdoor_front_ram_1500_oil_life", "device_tracker.outdoor_front_ram_1500_location"})
     # Explicit read-only Home Overview telemetry for paired glasses.
     out.update({"person.matt_stites", "person.lacey_stites", "person.karson_stites", "person.kira_stites", "person.weston", "lock.schlage_connect_smart_deadbolt", "sensor.hallway_hallway_temperature"})
+    out.update({"input_number.stitchell_climate_target", "input_boolean.stitchell_movie_mode_active",
+                "switch.outdoor_front_ram_1500_engine", "lock.outdoor_front_ram_1500_doors_lock"})
     out.update(s.entity_id for s in hass.states.async_all("light"))
     # Read-only music state for the compact Spotify/speaker page.
     return out | _room_shortcut_ids(cards) | _GLASS_MUSIC_PLAYERS | _GLASS_TVS
@@ -971,7 +1062,15 @@ _GLASS_TVS = frozenset({
     "media_player.lg_webos_tv_oled65c1pub_2",
     "media_player.lg_webos_tv_55qned80uqa",
 })
-_GLASS_REMOTE_BUTTONS = frozenset({"UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME"})
+_GLASS_REMOTE_BUTTONS = frozenset({"UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "VOLUMEUP", "VOLUMEDOWN", "MUTE"})
+_GLASS_TV_QUICK_SCRIPTS = {
+    "script.stitchell_living_room_tv_power": "living",
+    "script.stitchell_living_tv_return_to_streaming": "living",
+    "script.stitchell_master_bedroom_tv_power": "master",
+    "script.stitchell_master_tv_return_to_streaming": "master",
+    "script.stitchell_master_bedroom_cbs_news_test": "master",
+}
+_GLASS_LIVING_NEWS = "automation.stitchell_morning_news_paramount"
 _GLASS_INDOOR_LIGHTS = tuple(
     [f"light.living_room_{i}" for i in range(1, 5)]
     + [f"light.island_{i}" for i in range(1, 6)]
@@ -1050,6 +1149,16 @@ def _service_call_allowed(
     # The command payload itself is validated separately below.
     if (domain, service, target_eid) in _GLASS_TRUCK_CONTROLS:
         return True
+    if domain == "script" and service == "turn_on" and target_eid in _GLASS_HOME_POWER_TARGETS:
+        return any(_GLASS_HOME_POWER_SCRIPTS[room] == target_eid for room in _configured_glass_rooms(cards))
+    if domain == "script" and service == "turn_on" and target_eid in _GLASS_HOME_PRESET_TARGETS:
+        configured = _configured_glass_rooms(cards)
+        return ("garage" in configured if target_eid in _GLASS_GARAGE_PRESET_TARGETS
+                else bool(configured & _GLASS_HOME_PRESET_ROOMS.keys()))
+    if domain == "script" and service == "turn_on" and target_eid in _GLASS_TV_QUICK_SCRIPTS:
+        return _GLASS_TV_QUICK_SCRIPTS[target_eid] in _configured_glass_rooms(cards)
+    if domain == "automation" and service == "trigger" and target_eid == _GLASS_LIVING_NEWS:
+        return "living" in _configured_glass_rooms(cards)
     if domain == "light" and service == "turn_on" and target_eid == "light.stitchell_indoor_preset":
         return True
     if (domain, service, target_eid) in _GLASS_SCENE_ACTIONS:
@@ -1220,7 +1329,26 @@ class GlanceCallServiceView(HomeAssistantView):
             return self.json_message("target.entity_id must be a string", status_code=400)
 
         service_data = {}
-        if domain == "wake_on_lan" and service == "send_magic_packet":
+        if domain == "script" and service == "turn_on" and target_eid in _GLASS_HOME_POWER_TARGETS:
+            power_data = _glass_home_power_data(_store(hass).cards, target_eid, raw_data)
+            if power_data is None:
+                return self.json_message("invalid room power request", status_code=403)
+            service_data = power_data
+        elif domain == "script" and service == "turn_on" and target_eid in _GLASS_HOME_PRESET_TARGETS:
+            preset_data = _glass_home_preset_data(_store(hass).cards, target_eid, raw_data)
+            if preset_data is None:
+                return self.json_message("invalid room preset request", status_code=403)
+            service_data = preset_data
+        elif domain == "script" and service == "turn_on" and target_eid in _GLASS_TV_QUICK_SCRIPTS:
+            if raw_data:
+                return self.json_message("TV shortcuts accept no parameters", status_code=403)
+        elif domain == "automation" and service == "trigger" and target_eid == _GLASS_LIVING_NEWS:
+            # Explicit manual CBS News shortcut; the scheduled automation keeps
+            # its normal weekday condition. Only this exact target may bypass it.
+            if raw_data != {"skip_condition": True}:
+                return self.json_message("invalid news shortcut", status_code=403)
+            service_data = {"skip_condition": True}
+        elif domain == "wake_on_lan" and service == "send_magic_packet":
             if target_eid != "media_player.lg_webos_tv_oled65c1pub_2" or raw_data:
                 return self.json_message("invalid TV wake request", status_code=403)
             service_data = {"mac": "64:CB:E9:05:54:36"}
@@ -1416,3 +1544,4 @@ ALL_VIEWS: list[type[HomeAssistantView]] = [
     GlanceCallServiceView,
     GlanceWebSocketView,
 ]
+

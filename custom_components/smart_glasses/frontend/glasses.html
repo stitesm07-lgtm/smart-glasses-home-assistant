@@ -267,6 +267,56 @@
       pointer-events: none;
       display: none !important;
     }
+    /* SH-01-inspired wearable surface — native 600 × 600, no images/network assets. */
+    #brand {display:flex; align-items:center; justify-content:space-between; padding:10px 18px 8px; text-align:left;}
+    #brand small {display:none}
+    #brand strong {font-size:23px; font-weight:650; letter-spacing:2.2px;}
+    #brand-time {float:none; padding:0; order:2; font-size:19px;}
+    #tabs {padding-top:5px}
+    .tab-name {font-family:Georgia,serif;font-weight:400;font-size:28px;}
+    #grid.stitchell-home {display:flex;flex-direction:column;padding:7px 15px 23px;gap:9px;overflow:hidden;}
+    .home-meta {display:flex;justify-content:space-between;align-items:center;color:#b9aa89;font-size:17px;padding:0 2px}
+    .home-meta strong {font-weight:500;color:#eac783}
+    .home-rooms {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:9px;flex:1;min-height:0}
+    .home-room {border:1px solid #51493c;border-radius:9px;display:flex;align-items:center;min-width:0;background:#080906;overflow:hidden;}
+    .home-room[data-room-state="on"] {border-color:#c2a063;background:radial-gradient(ellipse at 0 50%,#251c0e 0%,#080906 78%);}
+    .home-room .cell {background:transparent;border:2px solid transparent;border-radius:7px;min-width:0;min-height:0;}
+    .home-room .cell.focused {border-color:#fff0b7;background:#20190d;}
+    .home-room .home-open {flex:1;height:100%;padding:7px 6px 7px 11px;align-items:flex-start;justify-content:center;gap:8px;text-align:left;}
+    .home-room .home-open .name {font-size:22px;font-weight:600;color:#f6e7bc;line-height:1.1;}
+    .home-room .home-open .room-state {font-size:17px;line-height:1.05;color:#aaa798;white-space:nowrap;}
+    .home-room[data-room-state="on"] .room-state {color:#f1cb77;}
+    .home-room .cell.home-power {flex:0 0 64px;width:64px;height:64px;margin-right:8px;padding:0;border-radius:50%;border:1px solid #91754b;color:#ebc77b;font-size:35px;}
+    .home-room[data-room-state="on"] .cell.home-power {background:#e7bf65;color:#20180a;border-color:#e7bf65;}
+    .home-room .cell.home-power.focused {outline:3px solid #fff2c2;outline-offset:2px;}
+    .home-room[data-room-state="unavailable"] .cell.home-power {color:#999180;border-color:#5a5347;}
+    .home-shortcuts {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;}
+    .home-shortcuts .cell {height:67px;gap:2px;padding:6px 2px;border-radius:8px;background:#0f0c06;border-color:#6b552e;}
+    .home-shortcuts .cell .value {font-size:26px;color:#edc676}
+    .home-shortcuts .cell .name {font-size:17px;color:#f2dfb6;}
+    .home-shortcuts .cell.focused {border:2px solid #fff2b8;background:#251b0c;}
+    #grid.stitchell-quick-room {grid-template: none / repeat(3,minmax(0,1fr)) !important;grid-auto-rows:minmax(83px,1fr);align-content:stretch;overflow-y:auto;padding:10px 15px 22px;gap:9px;}
+    #grid.stitchell-quick-room .cell {min-height:83px;background:#0d0c08;border-color:#665231;gap:4px;padding:8px;}
+    #grid.stitchell-quick-room .cell .value {font-size:30px;color:#e9c477}
+    #grid.stitchell-quick-room .cell .name {font-size:18px;color:#f5e2b5;line-height:1.15;}
+    #grid.stitchell-quick-room .cell.focused {border:2px solid #fff0c2;background:#21180c;}
+    #grid.stitchell-truck {display:flex;flex-direction:column;padding:8px 18px 23px;gap:10px;overflow:hidden;}
+    .truck-overview {border:1px solid #977743;border-radius:10px;padding:12px 15px;display:flex;flex-direction:column;gap:9px;background:#0e0b06;}
+    .truck-overview .truck-identity {display:flex;align-items:center;justify-content:space-between;color:#f4dea6;font-size:20px;}
+    .truck-overview .truck-identity small {font-size:15px;color:#b7ad96;}
+    .truck-overview .truck-metrics {display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+    .truck-metric {display:flex;flex-direction:column;gap:3px;color:#b8ab8e;font-size:17px;}
+    .truck-metric strong {font-size:37px;line-height:1;color:#eac77c;font-weight:650;}
+    .truck-meter {height:5px;background:#302b21;border-radius:4px;overflow:hidden;margin-top:4px;}
+    .truck-meter span {display:block;height:100%;background:#e7bc65;border-radius:4px;}
+    .truck-actions {flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:7px;}
+    .truck-actions .cell {padding:5px 9px;gap:8px;flex-direction:row;text-align:left;justify-content:flex-start;border-radius:7px;background:#0d0c08;border-color:#65512f;}
+    .truck-actions .cell .value {font-size:25px;width:32px;flex:none;color:#edc77b;text-align:center;}
+    .truck-actions .cell .name {font-size:19px;color:#f3e3be;line-height:1.1;}
+    .truck-actions .cell.focused {border:2px solid #fff0bd;background:#21180d;}
+    .truck-actions .cell.armed {background:#3a2910;padding-bottom:19px;border-color:#ffcf73;}
+    .truck-actions .cell.armed::after {font-size:13px;bottom:1px;}
+    #status.shown {display:block !important;left:12px;right:12px;bottom:4px;background:#080705;color:#edd29b;border:1px solid #806538;border-radius:5px;padding:4px;font-size:16px;}
   </style>
 </head>
 <body>
@@ -350,6 +400,67 @@
     const ENTITY = (entity_id) => ({type:"entity",entity_id});
     const ACTION = (name, action, target, data = null) => ({type:"action",name,action,target,data});
     const CONFIRM_ACTION = (name, action, target) => ({...ACTION(name,action,target),confirm:true});
+    const ROOM_DEFS = [
+      {key:"living", name:"Living Room", power:"script.stitchell_hold_living_room", wall:"switch.living_room_switch_switch_1", lights:Array.from({length:4},(_,i)=>"light.living_room_"+(i+1))},
+      {key:"kitchen", name:"Kitchen", power:"script.stitchell_hold_kitchen", wall:"switch.kitchen_switch_switch_1", lights:Array.from({length:6},(_,i)=>"light.kitchen_"+(i+1))},
+      {key:"dining", name:"Dining Room", power:"script.stitchell_hold_dining_room", wall:"switch.island_lights_switch_1", lights:Array.from({length:5},(_,i)=>"light.island_"+(i+1))},
+      {key:"master", name:"Master Bedroom", power:"script.stitchell_hold_room_lights", lights:["light.master_1","light.master_2"]},
+      {key:"outdoor", name:"Outdoor", power:"script.stitchell_hold_room_lights", lights:["light.permanent_outdoor_lights","light.front_patio","light.outdoor_wall_light","light.outdoor_wall_light_2","light.permanent_outdoor_lights_2"]},
+      {key:"garage", name:"Garage", power:"script.stitchell_hold_room_lights", lights:["light.ledvance_rt_rgbw","light.ledvance_rt_rgbw_6","light.ledvance_rt_rgbw_3","light.ledvance_rt_rgbw_4","light.ledvance_rt_rgbw_5","light.ledvance_rt_rgbw_2"]}
+    ];
+    const roomForCard = card => ROOM_DEFS.find(r=>card && (String(card.id).toLowerCase()===r.key || String(card.name).toLowerCase().includes(r.name.toLowerCase())));
+    const cardForRoom = key => cards.findIndex(c=>roomForCard(c)?.key===key);
+    const currentRoom = () => roomForCard(cards[currentCardIndex]);
+    const homeRooms = () => ROOM_DEFS.filter(r=>cardForRoom(r.key)>=0);
+    const isHome = () => !detailScreen && cards[currentCardIndex]?.id==="home-overview";
+    const isTruck = () => detailScreen==="truck" || (!detailScreen && cards[currentCardIndex]?.id==="truck");
+    const isQuickRoom = () => !detailScreen && !!currentRoom();
+    function roomState(r) {
+      const v=r.lights.map(id=>states.get(id)?.state);
+      if(r.wall && states.get(r.wall)?.state==="off")return "off";
+      if(v.some(s=>s==="on"))return "on";
+      return v.some(s=>s==="off")?"off":"unavailable";
+    }
+    function roomPower(r){
+      return {...ACTION("Room Power","script.turn_on",r.power,r.power==="script.stitchell_hold_room_lights"?{room:r.key}:null),homePower:r.key};
+    }
+    function roomPresets(r){
+      const levels = r.key==="living"?[["Bright","bright"],["Relax","relax"],["Night","night"]]:
+        r.key==="kitchen"?[["Bright","bright"],["Relax","relax"],["Night","night"],["Cooking","cooking"]]:
+        r.key==="dining"?[["Bright","bright"],["Dining Bright","dining_bright"],["Dinner","dinner"],["Night","night"],["Relax","relax"]]:
+        r.key==="master"?[["Bright","bright"],["Relax","relax"],["Night","night"]]:[];
+      const items=levels.map(([name,preset])=>({...ACTION(name,"script.turn_on","script.stitchell_apply_room_preset",{room:r.key,preset}),preset}));
+      if(["living","kitchen","dining"].includes(r.key))items.push({...ACTION("Auto","script.turn_on","script.stitchell_resume_room_automatic",{room:r.key}),preset:"auto"});
+      if(r.key==="garage")for(const [name,mode] of [["Workout","workout"],["Posing","posing"],["Project","project"]])items.push({...ACTION(name,"script.turn_on","script.stitchell_garage_"+mode+"_mode"),preset:mode});
+      return items;
+    }
+    function homeItems(){
+      const items=homeRooms().flatMap(r=>[NAV(r.name,"room:"+r.key),roomPower(r)]);
+      return [...items,NAV("TV","home-tv"),NAV("Audio","music"),NAV("Scenes","global-scenes"),NAV("Truck","truck-tab"),NAV("Status","home-status")];
+    }
+    function truckItems(){
+      return [
+        CONFIRM_ACTION("Start Engine","switch.turn_on","switch.outdoor_front_ram_1500_engine"),
+        CONFIRM_ACTION("Stop Engine","switch.turn_off","switch.outdoor_front_ram_1500_engine"),
+        CONFIRM_ACTION("Lock Doors","lock.lock","lock.outdoor_front_ram_1500_doors_lock"),
+        CONFIRM_ACTION("Unlock Doors","lock.unlock","lock.outdoor_front_ram_1500_doors_lock"),
+        CONFIRM_ACTION("Horn / Lights","button.press","button.outdoor_front_ram_1500_lights_horn"),
+        ACTION("Refresh Vehicle","button.press","button.outdoor_front_ram_1500_update_data"),
+        NAV("Vehicle Health","truck-health"),NAV("Home","home")
+      ];
+    }
+    function legacyRoomItems(card, configured){
+      const find = id=>configured.find(x=>x.entity_id===id)||ENTITY(id);
+      const sceneTile=[NAV("Scenes","scenes")];
+      const r=roomForCard(card);
+      if(r?.key==="living")return [find("switch.living_room_switch_switch_1"),find("light.living_room"),NAV("TV Remote","remote"),NAV("Music","music"),NAV("Cameras","cameras"),...sceneTile,find("light.tv_lights"),find("light.fireplace_drawer")];
+      if(r?.key==="kitchen")return [find("switch.kitchen_switch_switch_1"),find("light.stitchell_kitchen_lights"),...sceneTile];
+      if(r?.key==="dining")return [find("switch.island_lights_switch_1"),find("light.stitchell_island_lights"),...sceneTile];
+      if(r?.key==="master")return [find("light.stitchell_master_bedroom_lights"),find("light.stitchell_master_closet_lights"),NAV("TV Remote","remote"),NAV("Music","music"),NAV("Cameras","cameras"),...sceneTile];
+      if(r?.key==="outdoor")return [find("light.stitchell_front_outdoor_lights"),find("light.stitchell_back_outdoor_lights"),NAV("Patio Lights","patio"),NAV("Cameras","cameras"),...sceneTile];
+      if(r?.key==="garage")return [find("light.stitchell_garage_lights"),NAV("Ram 1500","truck"),...sceneTile];
+      return configured;
+    }
     // Preserve backend-configured cards. Virtual tiles are only UI shortcuts.
     function visibleItems() {
       const card = cards[currentCardIndex];
@@ -357,6 +468,31 @@
       const configured = card.items || [];
       const find = (id) => configured.find(x => x.entity_id === id) || ENTITY(id);
       const isRoom = (id, pattern) => card.id === id || pattern.test(card.name || "");
+      if(isHome())return homeItems();
+      if(isTruck())return truckItems();
+      if(detailScreen==="home-status")return [NAV("Back to Home","home")];
+      if(detailScreen==="tv-quick"){
+        const master=isRoom("master",/master bedroom/i),tv=master?"media_player.lg_webos_tv_55qned80uqa":"media_player.lg_webos_tv_oled65c1pub_2";
+        const prefix=master?"script.stitchell_master":"script.stitchell_living";
+        return [NAV("Home","home"),ACTION("Power","script.turn_on",master?"script.stitchell_master_bedroom_tv_power":"script.stitchell_living_room_tv_power"),
+          NAV(master?"Living Room TV":"Master Bedroom TV",master?"quick-living":"quick-master"),
+          ACTION("Vol −","webostv.button",tv,{button:"VOLUMEDOWN"}),ACTION("Mute","webostv.button",tv,{button:"MUTE"}),ACTION("Vol +","webostv.button",tv,{button:"VOLUMEUP"}),
+          master?ACTION("CBS News","script.turn_on","script.stitchell_master_bedroom_cbs_news_test"):ACTION("CBS News","automation.trigger","automation.stitchell_morning_news_paramount",{skip_condition:true}),
+          ACTION("Resume TV","script.turn_on",prefix+"_tv_return_to_streaming"),NAV("Full Remote","remote"),NAV("Streaming","streaming")];
+      }
+      if(detailScreen==="global-scenes"){
+        const original=cards.find(c=>/(^|\s)scenes(\s|$)/i.test(c.name||""))?.items||[];
+        const preset=(name,key)=>ACTION(name,"light.turn_on","light.stitchell_indoor_preset",{preset:key});
+        return [NAV("Home","home"),ACTION("Movie Mode","automation.trigger","automation.stitchell_movie_mode_paused",{skip_condition:false}),ACTION("Movie Mode Off","automation.trigger","automation.stitchell_movie_mode_off",{skip_condition:false}),preset("Sync Bright","sync_bright"),preset("Sync Relax","sync_relax"),preset("Sync Night","sync_night"),...original];
+      }
+      if(detailScreen==="fixtures"){
+        const seen=new Set();
+        const all=[...configured,...legacyRoomItems(card,configured).filter(i=>i.type!=="nav")];
+        return [NAV("Back to Room","back"),...all.filter(i=>{
+          const key=JSON.stringify([i.type,i.entity_id,i.action,i.target,i.data]);
+          if(seen.has(key))return false;seen.add(key);return true;
+        })];
+      }
       if (detailScreen === "cameras") return [NAV("Back to Room","back"), NAV("Front Door","camera-front"), NAV("Living Room","camera-living")];
       if (detailScreen === "camera-front" || detailScreen === "camera-living") return [NAV("Cameras","cameras"), NAV("Refresh","camera-refresh")];
       if (detailScreen === "remote") {
@@ -367,7 +503,8 @@
           ACTION("Left","webostv.button",tv,{button:"LEFT"}), ACTION("OK","webostv.button",tv,{button:"ENTER"}), ACTION("Right","webostv.button",tv,{button:"RIGHT"}),
           {type:"spacer"}, ACTION("Down","webostv.button",tv,{button:"DOWN"}), {type:"spacer"},
           ACTION("Vol −","media_player.volume_down",tv), ACTION("Mute","media_player.volume_mute",tv), ACTION("Vol +","media_player.volume_up",tv),
-          NAV("Streaming","streaming"), ACTION("Play","media_player.media_play",tv), ACTION("Pause","media_player.media_pause",tv)
+          NAV("Streaming","streaming"), ACTION("Play","media_player.media_play",tv), ACTION("Pause","media_player.media_pause",tv),
+          NAV(isRoom("master", /master bedroom/i)?"Living Room TV":"Master Bedroom TV",isRoom("master", /master bedroom/i)?"remote-living":"remote-master"),NAV("Home","home")
         ];
       }
       if (detailScreen === "streaming") {
@@ -405,9 +542,8 @@
         CONFIRM_ACTION("Horn / Lights","button.press","button.outdoor_front_ram_1500_lights_horn"),
         ACTION("Refresh Vehicle","button.press","button.outdoor_front_ram_1500_update_data")
       ];
-      if (detailScreen === "truck") return [
-        NAV("Remote Controls","truck-controls"),
-        NAV("Back to Garage","back"),
+      if (detailScreen === "truck-health") return [
+        NAV("Truck Controls","truck"), NAV("Home","home"),
         find("sensor.outdoor_front_ram_1500_fuel_remaining"),
         find("sensor.outdoor_front_ram_1500_driving_range"),
         find("sensor.outdoor_front_ram_1500_12v_battery"),
@@ -435,29 +571,24 @@
           ACTION("Whole House","media_player.select_source",player,{destination:"whole_house"}),
           ACTION("Master Bedroom","media_player.select_source",player,{destination:"master_bedroom"})];
       }
-      const sceneTile = [NAV("Scenes","scenes")];
-      if (isRoom("truck", /ram 1500/i)) return [NAV("Vehicle Status","truck"),NAV("Remote Controls","truck-controls")];
-      if (isRoom("living", /living room/i)) return [
-        find("switch.living_room_switch_switch_1"), find("light.living_room"),
-        NAV("TV Remote","remote"), NAV("Music","music"), NAV("Cameras","cameras"), ...sceneTile,
-        find("light.tv_lights"), find("light.fireplace_drawer")];
-      if (isRoom("kitchen", /kitchen/i)) return [
-        find("switch.kitchen_switch_switch_1"), find("light.stitchell_kitchen_lights"), ...sceneTile];
-      if (isRoom("dining", /dining room/i)) return [
-        find("switch.island_lights_switch_1"), find("light.stitchell_island_lights"), ...sceneTile];
-      if (isRoom("master", /master bedroom/i)) return [
-        find("light.stitchell_master_bedroom_lights"), find("light.stitchell_master_closet_lights"),
-        NAV("TV Remote","remote"), NAV("Music","music"), NAV("Cameras","cameras"), ...sceneTile];
-
-      if (isRoom("outdoor", /outdoor/i)) return [
-        find("light.stitchell_front_outdoor_lights"), find("light.stitchell_back_outdoor_lights"),
-        NAV("Patio Lights","patio"), NAV("Cameras","cameras"), ...sceneTile];
-      if (isRoom("garage", /garage/i)) return [
-        find("light.stitchell_garage_lights"), NAV("Ram 1500","truck"), ...sceneTile];
+      const r=currentRoom();
+      if(r && !detailScreen)return [NAV("Home","home"),roomPower(r),NAV("Individual Fixtures","fixtures"),...roomPresets(r),...legacyRoomItems(card,configured).filter(i=>i.type==="nav").map(i=>i.page==="remote"?NAV("TV Remote","tv-quick"):i)];
       return configured;
     }
     function openDetail(page) {
       if (page === "camera-refresh") { loadCameraSnapshot(); return; }
+      if(page==="home"){currentCardIndex=0;page="back";}
+      if(page.startsWith("room:")){
+        const idx=cardForRoom(page.slice(5));
+        if(idx<0)return;
+        currentCardIndex=idx;page="back";
+      }
+      if(page==="truck-tab"){currentCardIndex=cards.findIndex(c=>c.id==="truck");page="back";}
+      if(["home-tv","remote-living","remote-master","quick-living","quick-master"].includes(page)){
+        const idx=cardForRoom(page.endsWith("master")?"master":"living");
+        if(idx<0){setStatus("TV room not configured");return;}
+        currentCardIndex=idx;page=page.startsWith("remote-")?"remote":"tv-quick";
+      }
       detailScreen = page === "back" ? null : page;
       focusedCellIndex = 0;
       focusMode = "cells";
@@ -827,7 +958,7 @@
       $tabs.dataset.focusMode = focusMode;
       const total = cards.length;
       const idx = currentCardIndex;
-      const name = detailScreen ? ({"truck-controls":"Truck Controls",truck:"Ram 1500",remote:"TV Remote","remote-help":"Remote Setup",scenes:"Scenes",music:"Music",streaming:"Streaming",cameras:"Cameras","camera-front":"Front Door","camera-living":"Living Room"}[detailScreen] || "Controls") : (cards[idx]?.name ?? "");
+      const name = detailScreen ? ({"truck-controls":"Truck Controls",truck:"Ram 1500","truck-health":"Vehicle Health","home-status":"Home Status","global-scenes":"Scenes",fixtures:currentRoom()?.name+" Fixtures","tv-quick":(currentRoom()?.name||"")+" TV",remote:"TV Remote","remote-help":"Remote Setup",scenes:"Scenes",music:"Music",streaming:"Streaming",cameras:"Cameras","camera-front":"Front Door","camera-living":"Living Room",patio:"Patio Lights"}[detailScreen] || "Controls") : (cards[idx]?.name ?? "");
       // Wrap-around previews so the user sees what swipe-left and
       // swipe-right will yield. Skip them entirely when there's only
       // one card to avoid showing "Office  Office  Office".
@@ -848,13 +979,16 @@
 
     function actionSymbol(item) {
       const label = (item.name || "").toLowerCase();
+      if(item.homePower)return "⏻";
+      if(item.preset)return ({bright:"☀",relax:"◐",night:"☾",auto:"◷",cooking:"☀",dinner:"◈",dining_bright:"☀",workout:"↟",posing:"◉",project:"⚒"})[item.preset]||"✦";
       // Match the service name, not the media_player domain:
       // "media_player" contains "play" and previously made every action ▶.
       const service = (item.action || "").toLowerCase().split(".").pop();
       if (service === "select_source") return "▶";
       if (service === "media_next_track") return "⏭";
       if (service === "media_previous_track") return "⏮";
-      if (service === "button" && item.action === "webostv.button") return ({UP:"▲",DOWN:"▼",LEFT:"◀",RIGHT:"▶",ENTER:"OK",BACK:"↩",HOME:"⌂"})[item.data?.button] || "•";
+      if (service === "button" && item.action === "webostv.button") return ({UP:"▲",DOWN:"▼",LEFT:"◀",RIGHT:"▶",ENTER:"OK",BACK:"↩",HOME:"⌂",VOLUMEUP:"+",VOLUMEDOWN:"−",MUTE:"♪"})[item.data?.button] || "•";
+      if(label==="power")return "⏻";
       if (service === "toggle" && /power/i.test(label)) return "⏻";
       if (service === "volume_up" || /volume\s*(\+|up|plus)|louder/.test(label)) return "+";
       if (service === "volume_down" || /volume\s*(−|-|down|minus)|quieter/.test(label)) return "−";
@@ -873,6 +1007,38 @@
       ["Karson","person.karson_stites"], ["Kira","person.kira_stites"],
       ["Weston","person.weston"]
     ];
+    const homeStateText=s=>s==="on"?"●  Lights on":s==="off"?"○  Lights off":"○  Unavailable";
+    const focusClass=idx=>focusMode==="cells"&&idx===focusedCellIndex?" focused":"";
+    const armedClass=idx=>armed&&armed.cardIdx===currentCardIndex&&armed.cellIdx===idx?" armed":"";
+    function renderHomeCommand(){
+      const rooms=homeRooms(), items=homeItems(), n=rooms.length*2;
+      focusedCellIndex=Math.max(0,Math.min(items.length-1,focusedCellIndex));
+      $grid.className="stitchell-home";$grid.removeAttribute("data-count");$grid.style.gridTemplateColumns="";
+      $grid.innerHTML='<div class="home-meta"><span>ROOM LIGHTING</span><strong>'+rooms.filter(r=>roomState(r)==="on").length+' / '+rooms.length+' on</strong></div>'+
+        '<div class="home-rooms" style="grid-template-rows:repeat('+Math.max(1,Math.ceil(rooms.length/2))+',minmax(0,1fr))">'+rooms.map((r,i)=>{
+          const state=roomState(r), idx=i*2;
+          return '<article class="home-room" data-room-state="'+state+'"><div class="cell home-open'+focusClass(idx)+'" data-idx="'+idx+'" role="button" aria-label="Open '+esc(r.name)+'"><span class="name">'+esc(r.name)+'</span><span class="room-state">'+homeStateText(state)+'</span></div><div class="cell home-power'+focusClass(idx+1)+'" data-idx="'+(idx+1)+'" role="button" aria-label="Toggle '+esc(r.name)+' lighting">⏻</div></article>';
+        }).join("")+'</div><div class="home-shortcuts">'+items.slice(n).map((item,i)=>{
+          const symbol=({"TV":"▣","Audio":"♫","Scenes":"✦","Truck":"▰","Status":"ⓘ"})[item.name]||"•";
+          return '<div class="cell'+focusClass(n+i)+'" data-idx="'+(n+i)+'" role="button"><div class="value">'+symbol+'</div><div class="name">'+esc(item.name)+'</div></div>';
+        }).join("")+'</div>';
+      showPanel("grid");
+    }
+    function renderTruckDashboard(){
+      const items=visibleItems();
+      focusedCellIndex=Math.max(0,Math.min(items.length-1,focusedCellIndex));
+      $grid.className="stitchell-truck";$grid.removeAttribute("data-count");$grid.style.gridTemplateColumns="";
+      const read=id=>{const s=states.get(id);return s&&!["unknown","unavailable"].includes(s.state)?esc(fmtState(s)):"—";};
+      const fuelState=states.get("sensor.outdoor_front_ram_1500_fuel_remaining"),pct=Number(fuelState?.state);
+      const fuel=Number.isFinite(pct)?Math.round(Math.max(0,Math.min(100,pct))):null;
+      const range=read("sensor.outdoor_front_ram_1500_driving_range");
+      const lock=states.get("lock.outdoor_front_ram_1500_doors_lock")?.state,engine=states.get("switch.outdoor_front_ram_1500_engine")?.state;
+      const lockLabel=lock==="locked"?"Locked":lock==="unlocked"?"Unlocked":"Doors unknown";
+      const engineLabel=engine==="on"?"Engine on":engine==="off"?"Engine off":"Engine unknown";
+      const symbols=["⏻","■","▣","▢","◖","↻","◉","⌂"];
+      $grid.innerHTML='<div class="truck-overview"><div class="truck-identity"><span>RAM 1500</span><small>'+lockLabel+' · '+engineLabel+'</small></div><div class="truck-metrics"><div class="truck-metric">Fuel remaining<strong>'+(fuel===null?"—":fuel+"%")+'</strong><div class="truck-meter"><span style="width:'+(fuel??0)+'%"></span></div></div><div class="truck-metric">Driving range<strong>'+range+'</strong></div></div></div><div class="truck-actions">'+items.map((item,i)=>'<div class="cell'+focusClass(i)+armedClass(i)+'" data-idx="'+i+'" data-type="'+esc(item.type)+'" role="button"><div class="value">'+symbols[i]+'</div><div class="name">'+esc(item.name)+'</div></div>').join("")+'</div>';
+      showPanel("grid");
+    }
     function renderHomeOverview() {
       const personRows = HOME_PEOPLE.map(([name,eid]) => {
         const state = states.get(eid)?.state;
@@ -891,6 +1057,8 @@
       const onLights = lights.filter(s=>s.state==="on").length;
       const lightText = lights.length ? onLights+" On" : "Unknown";
       const temp = states.get("sensor.hallway_hallway_temperature");
+      const target = states.get("input_number.stitchell_climate_target");
+      const printStatus = [...states.values()].find(s=>/^sensor\..*_print_status$/.test(s.entity_id||""));
       const unit = temp?.attributes?.unit_of_measurement || "°";
       const tempText = temp && !["unknown","unavailable"].includes(temp.state) ? esc(temp.state)+esc(unit) : "Unknown";
       const attention = doorState === "unlocked";
@@ -906,18 +1074,21 @@
         +personRows
         +'<div class="overview-stat"><span>♙ Doors</span><span class="overview-value '+(doorState==="locked"?"ok":"warn")+'">'+doorText+'</span></div>'
         +'<div class="overview-stat"><span>☼ Lights</span><span class="overview-value">'+lightText+'</span></div>'
-        +'<div class="overview-stat"><span>◉ Inside Temp</span><span class="overview-value">'+tempText+'</span></div>'
-        +'<div class="overview-actions"><span>← Swipe for rooms</span><span>TRUCK →</span></div>'
+        +'<div class="overview-stat"><span>◉ Inside Temp</span><span class="overview-value">'+tempText+(target&&Number.isFinite(Number(target.state))?' / '+Math.round(Number(target.state))+'° target':'')+'</span></div>'
+        +(printStatus?'<div class="overview-stat"><span>Printer</span><span class="overview-value">'+esc(fmtState(printStatus))+'</span></div>':'')
+        +'<div class="overview-actions"><div class="cell'+focusClass(0)+'" data-idx="0" role="button">⌂ Back to Home</div></div>'
         +'</div>';
       showPanel("grid");
     }
     function renderGrid() {
-      if (!detailScreen && cards[currentCardIndex]?.id === "home-overview") {
+      if(isHome()){renderTabs();renderHomeCommand();return;}
+      if(isTruck()){renderTabs();renderTruckDashboard();return;}
+      if (detailScreen==="home-status") {
         renderTabs();
         renderHomeOverview();
         return;
       }
-      $grid.classList.remove("stitchell-overview");
+      $grid.classList.remove("stitchell-overview","stitchell-home","stitchell-truck");
       if (cards.length === 0 || !cards[currentCardIndex] || visibleItems().length === 0) {
         renderTabs();
         showPanel("empty");
@@ -934,6 +1105,7 @@
       $grid.dataset.count = String(items.length);
       $grid.style.gridTemplateColumns = detailScreen ? "repeat(3, minmax(0, 1fr))" : "";
       $grid.classList.toggle("stitchell-room", !detailScreen && items.length === 4);
+      $grid.classList.toggle("stitchell-quick-room",isQuickRoom());
       $grid.classList.toggle("stitchell-detail", !!detailScreen);
       $grid.classList.toggle("stitchell-remote", detailScreen === "remote");
       $grid.classList.toggle("stitchell-camera", detailScreen === "camera-front" || detailScreen === "camera-living");
@@ -943,7 +1115,7 @@
         const armedCls = (idx === armedIdx) ? " armed" : "";
         if (item.type === "spacer") return `<div class="remote-spacer" aria-hidden="true"></div>`;
         if (item.type === "nav") {
-          const symbol = item.page === "back" ? "←" : item.page === "remote" ? "▣" : item.page === "patio" ? "☼" : item.page === "music" ? "♫" : "✦";
+          const symbol = ({"back":"←","home":"⌂","remote":"▣","patio":"☼","music":"♫","fixtures":"☷","truck":"▰","truck-health":"◉","global-scenes":"✦","cameras":"◉"})[item.page]||"✦";
           return `<div class="cell${focused}${armedCls}" data-idx="${idx}" data-type="nav" data-on="unset" data-stale="false"><div class="value">${symbol}</div><div class="name">${esc(item.name)}</div></div>`;
         }
         if (item.type === "action") {
@@ -951,7 +1123,7 @@
           // name describes what it does, below it.
           return `
             <div class="cell${focused}${armedCls}" data-idx="${idx}" data-type="action" data-on="unset" data-stale="false">
-              <div class="value">${actionSymbol(item)}</div>
+              <div class="value">${item.homePower?({on:"ON",off:"OFF",unavailable:"—"})[roomState(ROOM_DEFS.find(r=>r.key===item.homePower))]:actionSymbol(item)}</div>
               <div class="name">${esc(item.name)}</div>
             </div>
           `;
@@ -1055,18 +1227,25 @@
 
     function fireItem(item, cellIdx) {
       if (item.type === "nav") { clearArmed(); openDetail(item.page); return; }
+      if(item.homePower){
+        const room=ROOM_DEFS.find(r=>r.key===item.homePower);
+        const wallReady=room?.wall && ["on","off"].includes(states.get(room.wall)?.state);
+        if(!room || (!wallReady && roomState(room)==="unavailable")){setStatus("Room lights unavailable — check physical power");return;}
+      }
       // Confirm gate: two taps within ARM_WINDOW_MS. The first tap arms
       // (and shows "TAP AGAIN TO CONFIRM" on the cell); the second tap
       // within the window actually fires. Anything else (navigating away,
       // timeout) clears the arm.
       if (shouldConfirm(item)) {
         const now = Date.now();
+        const signature=JSON.stringify([item.action,item.target,item.data]);
         const sameCell = armed
           && armed.cardIdx === currentCardIndex
           && armed.cellIdx === cellIdx
+          && armed.signature === signature
           && now < armed.until;
         if (!sameCell) {
-          armed = { cardIdx: currentCardIndex, cellIdx, until: now + ARM_WINDOW_MS };
+          armed = { cardIdx: currentCardIndex, cellIdx, signature, until: now + ARM_WINDOW_MS };
           if (armedTimer) clearTimeout(armedTimer);
           armedTimer = setTimeout(() => { clearArmed(); renderGrid(); }, ARM_WINDOW_MS + 50);
           renderGrid();
@@ -1074,7 +1253,7 @@
         }
         // Confirmed — fall through to actually fire.
         clearArmed();
-      }
+      } else if(armed) clearArmed();
       if (item.type === "action") {
         const live = item.target && states.get(item.target);
         if (live && ["unavailable", "unknown"].includes(live.state) && item.action !== "media_player.toggle" && !["switch.outdoor_front_ram_1500_engine","lock.outdoor_front_ram_1500_doors_lock","button.outdoor_front_ram_1500_lights_horn","button.outdoor_front_ram_1500_update_data"].includes(item.target)) {
@@ -1092,14 +1271,19 @@
         } else callService(parts[0], parts[1], item.target ?? null, item.data);
       } else if (item.entity_id) {
         // Speaker and Spotify tiles are state indicators; explicit buttons control playback.
-        if (item.entity_id.startsWith("media_player.")) return;
+        if (/^(media_player|sensor|binary_sensor|device_tracker|person|image)\./.test(item.entity_id)) return;
         const [d, s] = defaultServiceFor(item.entity_id);
         callService(d, s, item.entity_id);
       }
     }
 
+    let statusTimer=null;
     function setStatus(txt) {
+      if(/^States received:|^Connected ·/.test(txt||""))return;
+      clearTimeout(statusTimer);
       $status.textContent = txt || "";
+      $status.classList.toggle("shown",!!txt);
+      statusTimer=setTimeout(()=>$status.classList.remove("shown"),3000);
     }
 
     // Pointer interactions work as a direct fast-path: click a tab to
@@ -1154,8 +1338,10 @@
         try {
           const freshCards = await fetchCards();
           if (JSON.stringify(freshCards) !== JSON.stringify(cards)) {
+            clearArmed();
+            const activeId=cards[currentCardIndex]?.id;
             cards = freshCards;
-            if (currentCardIndex >= cards.length) currentCardIndex = 0;
+            currentCardIndex=Math.max(0,cards.findIndex(c=>c.id===activeId));
           }
           states = await fetchStates();
           renderGrid();
@@ -1216,6 +1402,26 @@
       // (so navigating away or pressing Esc drops the "tap again to
       // confirm" state). Enter handles arm/fire on its own below.
       if (evt.key !== "Enter" && armed) clearArmed();
+      // Home has two independently focusable targets per room plus five
+      // direct destinations. Arrow movement follows the visual rows.
+      if(isHome()){
+        const n=homeRooms().length*2;
+        const k=evt.key;
+        if(k==="Escape"){focusMode="tabs";renderGrid();evt.preventDefault();return;}
+        if(k==="Enter"){triggerFocusedCell();evt.preventDefault();return;}
+        if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(k)){
+          let idx=focusedCellIndex;
+          if(k==="ArrowLeft")idx=Math.max(0,idx-1);
+          if(k==="ArrowRight")idx=Math.min(items.length-1,idx+1);
+          if(k==="ArrowDown")idx=idx<n?Math.min(n+4,idx+4<n?idx+4:n+(idx%4)):idx;
+          if(k==="ArrowUp"){
+            if(idx>=n)idx=Math.max(0,Math.min(n-1,(Math.ceil(n/4)-1)*4+Math.min(idx-n,3)));
+            else if(idx>=4)idx-=4;
+            else{focusMode="tabs";}
+          }
+          focusedCellIndex=idx;renderGrid();evt.preventDefault();return;
+        }
+      }
       // Remote has intentional empty slots to form a proper directional pad.
       // Navigate past those gaps rather than focusing invisible cells.
       if (detailScreen === "remote" && ["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(evt.key)) {
@@ -1232,12 +1438,12 @@
         evt.preventDefault();
         return;
       }
-      const cols = detailScreen ? 3 : (items.length === 4 ? 2 : gridCols(items.length));
+      const cols = isTruck()?2:isQuickRoom()?3:detailScreen ? 3 : (items.length === 4 ? 2 : gridCols(items.length));
       const row = Math.floor(focusedCellIndex / cols);
       const col = focusedCellIndex % cols;
 
       if (evt.key === "Escape") {
-        if (detailScreen) { openDetail(detailScreen === "streaming" ? "remote" : "back"); evt.preventDefault(); return; }
+        if (detailScreen) { openDetail(detailScreen === "streaming" ? "remote" : detailScreen==="remote"?"tv-quick":detailScreen==="truck-health"?"truck":detailScreen==="home-status"||detailScreen==="global-scenes"?"home":"back"); evt.preventDefault(); return; }
         focusMode = "tabs";
         renderGrid();
         evt.preventDefault();
@@ -1325,3 +1531,4 @@
   </script>
 </body>
 </html>
+
