@@ -282,9 +282,26 @@
     .home-room[data-room-state="on"] {border-color:#c2a063;background:radial-gradient(ellipse at 0 50%,#251c0e 0%,#080906 78%);}
     .home-room .cell {background:transparent;border:2px solid transparent;border-radius:7px;min-width:0;min-height:0;}
     .home-room .cell.focused {border-color:#fff0b7;background:#20190d;}
-    .home-room .home-open {flex:1;height:100%;padding:7px 6px 7px 11px;align-items:flex-start;justify-content:center;gap:8px;text-align:left;}
-    .home-room .home-open .name {font-size:22px;font-weight:600;color:#f6e7bc;line-height:1.1;}
-    .home-room .home-open .room-state {font-size:17px;line-height:1.05;color:#aaa798;white-space:nowrap;}
+    .hud-icon {display:block;flex:none;width:28px;height:28px;overflow:visible;pointer-events:none;stroke:currentColor;}
+    .value .hud-icon {margin:auto;}
+    .home-room .home-open {flex:1;height:100%;padding:7px 5px 7px 9px;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;text-align:left;}
+    .home-open .room-symbol {display:flex;align-items:center;justify-content:center;color:#dbbb75;flex:0 0 30px;}
+    .home-open .room-symbol .hud-icon {width:30px;height:30px;}
+    .home-open .home-copy {display:flex;flex-direction:column;gap:5px;min-width:0;}
+    .home-room[data-room-state="on"] .room-symbol {color:#f1d18a;}
+    .home-room[data-room-state="unavailable"] .room-symbol {color:#918a79;}
+    .home-room .home-power .hud-icon {width:32px;height:32px;}
+    .home-shortcuts .hud-icon {width:26px;height:26px;}
+    .truck-identity > span,.overview-heading > span,.overview-stat > span:first-child {display:flex;align-items:center;gap:8px;}
+    .truck-identity .hud-icon {width:31px;height:31px;color:#e9c477;}
+    .truck-actions .hud-icon {width:28px;height:28px;}
+    .overview-heading .hud-icon,.overview-stat .hud-icon,.overview-actions .hud-icon {width:19px;height:19px;color:#e8be69;}
+    .overview-actions .cell {flex-direction:row;}
+    #grid.stitchell-detail .value .hud-icon {width:26px;height:26px;}
+    .home-room .home-open .name {font-size:20px;font-weight:600;color:#f6e7bc;line-height:1.1;}
+    .home-room .home-open .room-state {font-size:15px;line-height:1.1;color:#aaa798;white-space:nowrap;display:flex;align-items:center;gap:5px;}
+    .room-state::before {content:"";display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;border:1px solid currentColor;}
+    .home-room[data-room-state="on"] .room-state::before {background:currentColor;}
     .home-room[data-room-state="on"] .room-state {color:#f1cb77;}
     .home-room .cell.home-power {flex:0 0 64px;width:64px;height:64px;margin-right:8px;padding:0;border-radius:50%;border:1px solid #91754b;color:#ebc77b;font-size:35px;}
     .home-room[data-room-state="on"] .cell.home-power {background:#e7bf65;color:#20180a;border-color:#e7bf65;}
@@ -977,29 +994,78 @@
       `;
     }
 
+    // Self-contained SVG artwork: no Unicode icon glyphs, font packs or
+    // remote assets are needed by the wearable browser.
+    const HUD_ICONS = {
+      power:'<path d="M12 3v9M18.4 6.4a9 9 0 1 1-12.8 0"/>',
+      sofa:'<path d="M4 12V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4M4 12a2 2 0 0 0-3 2v4a1 1 0 0 0 1 1h20a1 1 0 0 0 1-1v-4a2 2 0 0 0-4 0v1H5v-1a2 2 0 0 0-1-2ZM4 19v2m16-2v2M12 5v10"/>',
+      cooking:'<path d="M3 10h18M5 10v7a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-7M1 12h4m14 0h4M8 6c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5m4 5c-2-2 2-3 0-5"/>',
+      utensils:'<path d="M3 3v6a3 3 0 0 0 6 0V3M6 3v18M21 3c-4 2-6 6-6 10h6M21 3v18"/>',
+      bed:'<path d="M3 18v3m18-3v3M2 18h20V12a3 3 0 0 0-3-3H5a3 3 0 0 0-3 3v6ZM4 9V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 9V5M2 14h20"/>',
+      house:'<path d="m3 10 9-7 9 7v11H3ZM9 21v-7h6v7"/><path d="M1 11 12 2l11 9"/>',
+      garage:'<path d="M3 21V8l9-5 9 5v13M6 21V11h12v10M6 15h12M6 18h12M2 21h20"/>',
+      tv:'<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/>',
+      music:'<path d="M9 18V5l12-3v13M9 9l12-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/>',
+      sparkles:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Zm7-1v4m-2-2h4M4 18v4m-2-2h4"/>',
+      truck:'<path d="M2 7h10l4 5h4l2 3v4h-3m-12 0h6m-11 0H2V7Zm10 0v7H2m10 0h8M12 7l4 5"/><circle cx="5" cy="19" r="2.5"/><circle cx="16" cy="19" r="2.5"/>',
+      info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+      sun:'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+      relax:'<path d="M3 17h18M5 21h14M12 4v2m-5.7.3 1.4 1.4m10-1.4-1.4 1.4M6 17a6 6 0 0 1 12 0"/>',
+      moon:'<path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/>',
+      clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+      dumbbell:'<path d="M6 8v8m12-8v8M3 10v4m18-4v4M6 12h12M1 10h2v4H1zm20 0h2v4h-2zM6 7h3v10H6zm9 0h3v10h-3z"/>',
+      wrench:'<path d="M21 3a6 6 0 0 1-7 8L6 20a2 2 0 1 1-3-3l9-8a6 6 0 0 1 8-7l-4 4 2 2 3-3"/>',
+      play:'<path d="m8 4 13 8-13 8Z"/>',
+      pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+      stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>',
+      next:'<path d="m4 5 12 7-12 7Z M19 5v14"/>',
+      previous:'<path d="m20 5-12 7 12 7ZM5 5v14"/>',
+      up:'<path d="m5 15 7-7 7 7"/>',
+      down:'<path d="m5 9 7 7 7-7"/>',
+      left:'<path d="m15 5-7 7 7 7"/>',
+      right:'<path d="m9 5 7 7-7 7"/>',
+      back:'<path d="m10 5-7 7 7 7M3 12h18"/>',
+      plus:'<path d="M12 5v14M5 12h14"/>',
+      minus:'<path d="M5 12h14"/>',
+      mute:'<path d="M3 9h4l6-5v16l-6-5H3ZM17 9l5 6m0-6-5 6"/>',
+      speaker:'<path d="M3 9h4l6-5v16l-6-5H3Zm14-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+      lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/>',
+      unlock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2M12 14v3"/>',
+      refresh:'<path d="M20 7a9 9 0 0 0-15 0L3 10m0-6v6h6m-5 7a9 9 0 0 0 15 0l2-3m0 6v-6h-6"/>',
+      health:'<path d="M3 12h4l3-7 4 14 3-7h4"/><rect x="2" y="3" width="20" height="18" rx="4"/>',
+      camera:'<path d="M3 6h5l2-3h4l2 3h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
+      bulb:'<path d="M9 18h6m-5 3h4M8 16v-2a6 6 0 1 1 8 0v2M9 16h6"/>',
+      thermometer:'<path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 8v9"/><circle cx="12" cy="18" r="1"/>',
+      settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3 1-1h4l1 1 1 2 2 1 2 0 2 4-1 2 1 2-2 4h-2l-2 1-1 2h-4l-1-2-2-1H5l-2-4 1-2-1-2 2-4h2l2-1Z"/>'
+    };
+    function hudIcon(name){
+      return '<svg class="hud-icon" data-icon="'+name+'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(HUD_ICONS[name]||HUD_ICONS.sparkles)+'</svg>';
+    }
+    const ROOM_ICONS={living:"sofa",kitchen:"cooking",dining:"utensils",master:"bed",outdoor:"house",garage:"garage"};
     function actionSymbol(item) {
       const label = (item.name || "").toLowerCase();
-      if(item.homePower)return "⏻";
-      if(item.preset)return ({bright:"☀",relax:"◐",night:"☾",auto:"◷",cooking:"☀",dinner:"◈",dining_bright:"☀",workout:"↟",posing:"◉",project:"⚒"})[item.preset]||"✦";
-      // Match the service name, not the media_player domain:
-      // "media_player" contains "play" and previously made every action ▶.
+      if(item.homePower)return hudIcon("power");
+      if(item.preset)return hudIcon(({bright:"sun",relax:"relax",night:"moon",auto:"clock",cooking:"cooking",dinner:"utensils",dining_bright:"sun",workout:"dumbbell",posing:"camera",project:"wrench"})[item.preset]||"sparkles");
       const service = (item.action || "").toLowerCase().split(".").pop();
-      if (service === "select_source") return "▶";
-      if (service === "media_next_track") return "⏭";
-      if (service === "media_previous_track") return "⏮";
-      if (service === "button" && item.action === "webostv.button") return ({UP:"▲",DOWN:"▼",LEFT:"◀",RIGHT:"▶",ENTER:"OK",BACK:"↩",HOME:"⌂",VOLUMEUP:"+",VOLUMEDOWN:"−",MUTE:"♪"})[item.data?.button] || "•";
-      if(label==="power")return "⏻";
-      if (service === "toggle" && /power/i.test(label)) return "⏻";
-      if (service === "volume_up" || /volume\s*(\+|up|plus)|louder/.test(label)) return "+";
-      if (service === "volume_down" || /volume\s*(−|-|down|minus)|quieter/.test(label)) return "−";
-      if (service === "volume_mute" || /mute/.test(label)) return "♪";
-      if (service === "media_pause" || /\bpause\b/.test(label)) return "Ⅱ";
-      if (service === "media_play" || /\b(play|start|resume)\b/.test(label)) return "▶";
-      if (service === "media_stop" || /\b(stop|off)\b/.test(label)) return "■";
-      if (/spooky|halloween|ghost/.test(label)) return "✦";
-      if (/movie|cinema/.test(label)) return "▣";
-      if (/party|dance|rainbow/.test(label)) return "✧";
-      return "✦";
+      if (service === "select_source") return hudIcon("play");
+      if (service === "media_next_track") return hudIcon("next");
+      if (service === "media_previous_track") return hudIcon("previous");
+      if (service === "button" && item.action === "webostv.button") {
+        const key=item.data?.button;
+        if(key==="ENTER")return "OK";
+        return hudIcon(({UP:"up",DOWN:"down",LEFT:"left",RIGHT:"right",BACK:"back",HOME:"house",VOLUMEUP:"plus",VOLUMEDOWN:"minus",MUTE:"mute",MENU:"settings"})[key]||"sparkles");
+      }
+      if (/\bpower\b/.test(label))return hudIcon("power");
+      if (service === "volume_up" || /volume\s*(\+|up|plus)|louder/.test(label)) return hudIcon("plus");
+      if (service === "volume_down" || /volume\s*(−|-|down|minus)|quieter/.test(label)) return hudIcon("minus");
+      if (service === "volume_mute" || /mute/.test(label)) return hudIcon("mute");
+      if (service === "media_pause" || /\bpause\b/.test(label)) return hudIcon("pause");
+      if (service === "media_play" || /\b(play|start|resume)\b/.test(label)) return hudIcon("play");
+      if (service === "media_stop" || /\b(stop|off)\b/.test(label)) return hudIcon("stop");
+      if (/settings/.test(label)) return hudIcon("settings");
+      if (/movie|cinema|netflix|disney|prime video|hulu|paramount|youtube|cbs news/.test(label)) return hudIcon("tv");
+      if (/spotify|music/.test(label))return hudIcon("music");
+      return hudIcon("sparkles");
     }
 
     const HOME_PEOPLE = [
@@ -1007,7 +1073,7 @@
       ["Karson","person.karson_stites"], ["Kira","person.kira_stites"],
       ["Weston","person.weston"]
     ];
-    const homeStateText=s=>s==="on"?"●  Lights on":s==="off"?"○  Lights off":"○  Unavailable";
+    const homeStateText=s=>s==="on"?"Lights on":s==="off"?"Lights off":"Unavailable";
     const focusClass=idx=>focusMode==="cells"&&idx===focusedCellIndex?" focused":"";
     const armedClass=idx=>armed&&armed.cardIdx===currentCardIndex&&armed.cellIdx===idx?" armed":"";
     function renderHomeCommand(){
@@ -1017,9 +1083,9 @@
       $grid.innerHTML='<div class="home-meta"><span>ROOM LIGHTING</span><strong>'+rooms.filter(r=>roomState(r)==="on").length+' / '+rooms.length+' on</strong></div>'+
         '<div class="home-rooms" style="grid-template-rows:repeat('+Math.max(1,Math.ceil(rooms.length/2))+',minmax(0,1fr))">'+rooms.map((r,i)=>{
           const state=roomState(r), idx=i*2;
-          return '<article class="home-room" data-room-state="'+state+'"><div class="cell home-open'+focusClass(idx)+'" data-idx="'+idx+'" role="button" aria-label="Open '+esc(r.name)+'"><span class="name">'+esc(r.name)+'</span><span class="room-state">'+homeStateText(state)+'</span></div><div class="cell home-power'+focusClass(idx+1)+'" data-idx="'+(idx+1)+'" role="button" aria-label="Toggle '+esc(r.name)+' lighting">⏻</div></article>';
+          return '<article class="home-room" data-room-state="'+state+'"><div class="cell home-open'+focusClass(idx)+'" data-idx="'+idx+'" role="button" aria-label="Open '+esc(r.name)+'"><span class="room-symbol">'+hudIcon(ROOM_ICONS[r.key])+'</span><span class="home-copy"><span class="name">'+esc(r.name)+'</span><span class="room-state">'+homeStateText(state)+'</span></span></div><div class="cell home-power'+focusClass(idx+1)+'" data-idx="'+(idx+1)+'" role="button" aria-label="Toggle '+esc(r.name)+' lighting">'+hudIcon("power")+'</div></article>';
         }).join("")+'</div><div class="home-shortcuts">'+items.slice(n).map((item,i)=>{
-          const symbol=({"TV":"▣","Audio":"♫","Scenes":"✦","Truck":"▰","Status":"ⓘ"})[item.name]||"•";
+          const symbol=hudIcon(({"TV":"tv","Audio":"music","Scenes":"sparkles","Truck":"truck","Status":"info"})[item.name]||"info");
           return '<div class="cell'+focusClass(n+i)+'" data-idx="'+(n+i)+'" role="button"><div class="value">'+symbol+'</div><div class="name">'+esc(item.name)+'</div></div>';
         }).join("")+'</div>';
       showPanel("grid");
@@ -1035,8 +1101,8 @@
       const lock=states.get("lock.outdoor_front_ram_1500_doors_lock")?.state,engine=states.get("switch.outdoor_front_ram_1500_engine")?.state;
       const lockLabel=lock==="locked"?"Locked":lock==="unlocked"?"Unlocked":"Doors unknown";
       const engineLabel=engine==="on"?"Engine on":engine==="off"?"Engine off":"Engine unknown";
-      const symbols=["⏻","■","▣","▢","◖","↻","◉","⌂"];
-      $grid.innerHTML='<div class="truck-overview"><div class="truck-identity"><span>RAM 1500</span><small>'+lockLabel+' · '+engineLabel+'</small></div><div class="truck-metrics"><div class="truck-metric">Fuel remaining<strong>'+(fuel===null?"—":fuel+"%")+'</strong><div class="truck-meter"><span style="width:'+(fuel??0)+'%"></span></div></div><div class="truck-metric">Driving range<strong>'+range+'</strong></div></div></div><div class="truck-actions">'+items.map((item,i)=>'<div class="cell'+focusClass(i)+armedClass(i)+'" data-idx="'+i+'" data-type="'+esc(item.type)+'" role="button"><div class="value">'+symbols[i]+'</div><div class="name">'+esc(item.name)+'</div></div>').join("")+'</div>';
+      const symbols=["power","stop","lock","unlock","speaker","refresh","health","house"];
+      $grid.innerHTML='<div class="truck-overview"><div class="truck-identity"><span>'+hudIcon("truck")+' RAM 1500</span><small>'+lockLabel+' · '+engineLabel+'</small></div><div class="truck-metrics"><div class="truck-metric">Fuel remaining<strong>'+(fuel===null?"—":fuel+"%")+'</strong><div class="truck-meter"><span style="width:'+(fuel??0)+'%"></span></div></div><div class="truck-metric">Driving range<strong>'+range+'</strong></div></div></div><div class="truck-actions">'+items.map((item,i)=>'<div class="cell'+focusClass(i)+armedClass(i)+'" data-idx="'+i+'" data-type="'+esc(item.type)+'" role="button"><div class="value">'+hudIcon(symbols[i])+'</div><div class="name">'+esc(item.name)+'</div></div>').join("")+'</div>';
       showPanel("grid");
     }
     function renderHomeOverview() {
@@ -1068,15 +1134,15 @@
       $grid.removeAttribute("data-count");
       $grid.style.gridTemplateColumns = "";
       $grid.innerHTML = '<div class="overview-panel">'
-        +'<div class="overview-heading"><span>⌂ STITCHELL HOME</span><small>OVERVIEW</small></div>'
-        +'<div class="overview-health"><div class="symbol">⌂</div><div><strong>Home Overview</strong><span class="'+healthClass+'">'+health+'</span></div></div>'
+        +'<div class="overview-heading"><span>'+hudIcon("house")+' STITCHELL HOME</span><small>OVERVIEW</small></div>'
+        +'<div class="overview-health"><div class="symbol">'+hudIcon("house")+'</div><div><strong>Home Overview</strong><span class="'+healthClass+'">'+health+'</span></div></div>'
         +'<div class="overview-section"><span>WHO’S HOME</span><small>'+homeCount+' of 5'+(knownPeople.length<5?' · partial':'')+'</small></div>'
         +personRows
-        +'<div class="overview-stat"><span>♙ Doors</span><span class="overview-value '+(doorState==="locked"?"ok":"warn")+'">'+doorText+'</span></div>'
-        +'<div class="overview-stat"><span>☼ Lights</span><span class="overview-value">'+lightText+'</span></div>'
-        +'<div class="overview-stat"><span>◉ Inside Temp</span><span class="overview-value">'+tempText+(target&&Number.isFinite(Number(target.state))?' / '+Math.round(Number(target.state))+'° target':'')+'</span></div>'
+        +'<div class="overview-stat"><span>'+hudIcon("lock")+' Doors</span><span class="overview-value '+(doorState==="locked"?"ok":"warn")+'">'+doorText+'</span></div>'
+        +'<div class="overview-stat"><span>'+hudIcon("bulb")+' Lights</span><span class="overview-value">'+lightText+'</span></div>'
+        +'<div class="overview-stat"><span>'+hudIcon("thermometer")+' Inside Temp</span><span class="overview-value">'+tempText+(target&&Number.isFinite(Number(target.state))?' / '+Math.round(Number(target.state))+'° target':'')+'</span></div>'
         +(printStatus?'<div class="overview-stat"><span>Printer</span><span class="overview-value">'+esc(fmtState(printStatus))+'</span></div>':'')
-        +'<div class="overview-actions"><div class="cell'+focusClass(0)+'" data-idx="0" role="button">⌂ Back to Home</div></div>'
+        +'<div class="overview-actions"><div class="cell'+focusClass(0)+'" data-idx="0" role="button">'+hudIcon("house")+' Back to Home</div></div>'
         +'</div>';
       showPanel("grid");
     }
@@ -1115,7 +1181,7 @@
         const armedCls = (idx === armedIdx) ? " armed" : "";
         if (item.type === "spacer") return `<div class="remote-spacer" aria-hidden="true"></div>`;
         if (item.type === "nav") {
-          const symbol = ({"back":"←","home":"⌂","remote":"▣","patio":"☼","music":"♫","fixtures":"☷","truck":"▰","truck-health":"◉","global-scenes":"✦","cameras":"◉"})[item.page]||"✦";
+          const symbol = hudIcon(({"back":"back","home":"house","remote":"tv","home-tv":"tv","patio":"sun","music":"music","fixtures":"bulb","truck":"truck","truck-tab":"truck","truck-health":"health","global-scenes":"sparkles","scenes":"sparkles","cameras":"camera","camera-front":"camera","camera-living":"camera","home-status":"info","quick-master":"tv"})[item.page]||"sparkles");
           return `<div class="cell${focused}${armedCls}" data-idx="${idx}" data-type="nav" data-on="unset" data-stale="false"><div class="value">${symbol}</div><div class="name">${esc(item.name)}</div></div>`;
         }
         if (item.type === "action") {
