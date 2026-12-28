@@ -307,7 +307,7 @@
     .home-room[data-room-state="on"] .cell.home-power {background:#e7bf65;color:#20180a;border-color:#e7bf65;}
     .home-room .cell.home-power.focused {outline:3px solid #fff2c2;outline-offset:2px;}
     .home-room[data-room-state="unavailable"] .cell.home-power {color:#999180;border-color:#5a5347;}
-    .home-shortcuts {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;}
+    .home-shortcuts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;}
     .home-shortcuts .cell {height:67px;gap:2px;padding:6px 2px;border-radius:8px;background:#0f0c06;border-color:#6b552e;}
     .home-shortcuts .cell .value {font-size:26px;color:#edc676}
     .home-shortcuts .cell .name {font-size:17px;color:#f2dfb6;}
@@ -334,6 +334,22 @@
     .truck-actions .cell.armed {background:#3a2910;padding-bottom:19px;border-color:#ffcf73;}
     .truck-actions .cell.armed::after {font-size:13px;bottom:1px;}
     #status.shown {display:block !important;left:12px;right:12px;bottom:4px;background:#080705;color:#edd29b;border:1px solid #806538;border-radius:5px;padding:4px;font-size:16px;}
+    /* VECTOR is a foreground-only overlay; regular room navigation stays intact. */
+    #vector-panel {position:fixed; inset:0; z-index:1000; width:600px; height:600px; background:#000; color:var(--fg); padding:18px 28px; display:flex; flex-direction:column; gap:8px;}
+    #vector-panel header {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #94733a; padding-bottom:9px;}
+    #vector-panel h1 {font-size:29px; letter-spacing:4px; color:#f5d37c;}
+    #vector-panel .vector-state {font-size:16px;color:#bba575;}
+    #vector-panel[data-listening="true"] .vector-state {color:#63d59a;}
+    #vector-panel .vector-answer {min-height:82px;max-height:98px;overflow:auto;color:#f5eddb;font-size:22px;line-height:1.25;padding:10px 12px;border:1px solid #94733a;border-radius:9px;background:#100e09;overflow-wrap:anywhere;}
+    #vector-panel .vector-hint {color:#b9a77d;font-size:16px;line-height:1.25;}
+    #vector-panel .vector-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+    #vector-panel button,#vector-panel input {border:1px solid #94733a;border-radius:8px;background:#19140b;color:#f6e7bc;padding:10px 12px;font:19px/1.2 system-ui,sans-serif;min-height:48px;}
+    #vector-panel button:focus,#vector-panel input:focus {outline:3px solid #fff2be;outline-offset:1px;background:#342510;}
+    #vector-panel button[disabled] {opacity:.45;}
+    #vector-panel #vector-input {width:100%;font-size:19px;}
+    #vector-panel .vector-note {color:#d9bf80;font-size:16px;min-height:38px;max-height:48px;overflow:auto;overflow-wrap:anywhere;}
+    #vector-panel .vector-privacy {font-size:14px;color:#bba575;margin-top:auto;}
+
   </style>
 </head>
 <body>
@@ -356,6 +372,23 @@
       <p>Open the panel at /smart-glasses<br>and pick up to 8.</p>
     </section>
   </main>
+  <section id="vector-panel" hidden aria-label="VECTOR mode" data-listening="false">
+    <header><h1>VECTOR</h1><span class="vector-state" id="vector-state" role="status">MIC OFF</span></header>
+    <div id="vector-answer" class="vector-answer" aria-live="polite">Ready. Ask for room status or record an improvement.</div>
+    <div class="vector-hint">Try “Kitchen status” or “Note: lights reconnect too slowly”.</div>
+    <input id="vector-input" type="text" maxlength="240" aria-label="Command or dictated note" autocomplete="off" placeholder="Select to dictate or type">
+    <div class="vector-controls">
+      <button id="vector-send" type="button">Send</button>
+      <button id="vector-note" type="button">Save as note</button>
+      <button id="vector-wake" type="button">Arm Hey Vector</button>
+      <button id="vector-mic" type="button">Mic check</button>
+      <button id="vector-stop" type="button">Stop listening</button>
+      <button id="vector-close" type="button">Back to Home</button>
+    </div>
+    <div class="vector-note" id="vector-notes" aria-live="polite">No local notes.</div>
+    <div class="vector-privacy">Wake test: on-device speech only, up to 90 sec. Mic off on exit. Notes stay on these glasses; no device commands in this test.</div>
+  </section>
+
   <div id="status"></div>
 
   <script>
@@ -453,7 +486,7 @@
     }
     function homeItems(){
       const items=homeRooms().flatMap(r=>[NAV(r.name,"room:"+r.key),roomPower(r)]);
-      return [...items,NAV("TV","home-tv"),NAV("Audio","music"),NAV("Scenes","global-scenes"),NAV("Truck","truck-tab"),NAV("Status","home-status")];
+      return [...items,NAV("TV","home-tv"),NAV("Audio","music"),NAV("Scenes","global-scenes"),NAV("Truck","truck-tab"),NAV("Status","home-status"),NAV("VECTOR","vector")];
     }
     function truckItems(){
       return [
@@ -593,6 +626,7 @@
       return configured;
     }
     function openDetail(page) {
+      if (page === "vector") { openVector(); return; }
       if (page === "camera-refresh") { loadCameraSnapshot(); return; }
       if(page==="home"){currentCardIndex=0;page="back";}
       if(page.startsWith("room:")){
@@ -867,6 +901,7 @@
     }
 
     function tokenInvalid() {
+      closeVector();
       // Drop credentials and re-pair.
       localStorage.removeItem(LS_TOKEN_KEY);
       localStorage.removeItem(LS_SESSION_KEY);
@@ -1036,6 +1071,7 @@
       camera:'<path d="M3 6h5l2-3h4l2 3h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
       bulb:'<path d="M9 18h6m-5 3h4M8 16v-2a6 6 0 1 1 8 0v2M9 16h6"/>',
       thermometer:'<path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 8v9"/><circle cx="12" cy="18" r="1"/>',
+      voice:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
       settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3 1-1h4l1 1 1 2 2 1 2 0 2 4-1 2 1 2-2 4h-2l-2 1-1 2h-4l-1-2-2-1H5l-2-4 1-2-1-2 2-4h2l2-1Z"/>'
     };
     function hudIcon(name){
@@ -1085,7 +1121,7 @@
           const state=roomState(r), idx=i*2;
           return '<article class="home-room" data-room-state="'+state+'"><div class="cell home-open'+focusClass(idx)+'" data-idx="'+idx+'" role="button" aria-label="Open '+esc(r.name)+'"><span class="room-symbol">'+hudIcon(ROOM_ICONS[r.key])+'</span><span class="home-copy"><span class="name">'+esc(r.name)+'</span><span class="room-state">'+homeStateText(state)+'</span></span></div><div class="cell home-power'+focusClass(idx+1)+'" data-idx="'+(idx+1)+'" role="button" aria-label="Toggle '+esc(r.name)+' lighting">'+hudIcon("power")+'</div></article>';
         }).join("")+'</div><div class="home-shortcuts">'+items.slice(n).map((item,i)=>{
-          const symbol=hudIcon(({"TV":"tv","Audio":"music","Scenes":"sparkles","Truck":"truck","Status":"info"})[item.name]||"info");
+          const symbol=hudIcon(({"TV":"tv","Audio":"music","Scenes":"sparkles","Truck":"truck","Status":"info","VECTOR":"voice"})[item.name]||"info");
           return '<div class="cell'+focusClass(n+i)+'" data-idx="'+(n+i)+'" role="button"><div class="value">'+symbol+'</div><div class="name">'+esc(item.name)+'</div></div>';
         }).join("")+'</div>';
       showPanel("grid");
@@ -1388,6 +1424,280 @@
       fireItem(item, idx);
     });
 
+    // ----- VECTOR: foreground, explicitly armed, read-only pilot ---------
+    const vectorPanel = document.getElementById("vector-panel");
+    const vectorInput = document.getElementById("vector-input");
+    const vectorAnswer = document.getElementById("vector-answer");
+    const vectorState = document.getElementById("vector-state");
+    const vectorNotes = document.getElementById("vector-notes");
+    const vectorWake = document.getElementById("vector-wake");
+    const vectorMic = document.getElementById("vector-mic");
+    const vectorStop = document.getElementById("vector-stop");
+    const vectorClose = document.getElementById("vector-close");
+    const vectorSend = document.getElementById("vector-send");
+    const vectorNote = document.getElementById("vector-note");
+    const vectorControls = [vectorInput,vectorSend,vectorNote,vectorWake,vectorMic,vectorStop,vectorClose];
+    const VECTOR_MAX_ARM_MS = 90000;
+    const VECTOR_COMMAND_MS = 15000;
+    const VECTOR_NOTE_LIMIT = 20;
+    let vectorEpoch = 0, vectorRecognition = null, vectorStream = null, vectorAudio = null;
+    let vectorTimer = null, vectorSampleTimer = null, vectorMode = "off";
+    let vectorCommandDeadline = 0;
+    let vectorSessionNotes = [];
+    function vectorMessage(message) { vectorAnswer.textContent = message; }
+    function vectorIndicator(text,active=false) {
+      vectorState.textContent = text;
+      vectorPanel.dataset.listening = String(active);
+      vectorMic.disabled = active;
+      vectorWake.disabled = active;
+      vectorStop.disabled = !active;
+    }
+    function vectorNoteKey() { return "smartGlasses.vector.notes." + (sessionId || "local"); }
+    function loadVectorNotes() {
+      try {
+        const value = JSON.parse(localStorage.getItem(vectorNoteKey()) || "[]");
+        return Array.isArray(value) ? value.filter(x=>x && typeof x.text==="string").slice(-VECTOR_NOTE_LIMIT) : [];
+      } catch { return []; }
+    }
+    function renderVectorNotes() {
+      const n = vectorSessionNotes.length;
+      vectorNotes.textContent = n ? n+" local note"+(n===1?"":"s")+" · Last: "+vectorSessionNotes[n-1].text : "No local notes.";
+    }
+    function saveVectorNote(text) {
+      const note = String(text || "").trim().slice(0,240);
+      if (!note) { vectorMessage("Dictate or type an improvement first."); return; }
+      const next = [...vectorSessionNotes,{text:note,at:new Date().toISOString()}].slice(-VECTOR_NOTE_LIMIT);
+      try {
+        localStorage.setItem(vectorNoteKey(),JSON.stringify(next));
+        vectorSessionNotes = next;
+        vectorMessage("Saved locally. Engineering sync is not connected yet.");
+        vectorInput.value = "";
+      } catch { vectorMessage("Couldn't save this note; please keep the text."); }
+      renderVectorNotes();
+    }
+    function vectorSpeak(text) {
+      // Display-only to avoid cloud TTS and acoustic feedback during the pilot.
+      vectorMessage(text);
+    }
+    function vectorCommand(text) {
+      const raw = String(text || "").trim().slice(0,240);
+      if (!raw) { vectorMessage("Select the input and dictate a command."); return; }
+      const command = raw.replace(/^hey[ ,]+vector[,!?.:\s-]*/i,"").trim();
+      if (!command) { vectorMessage("VECTOR ready. Say a room status or an improvement note."); return; }
+      if (/^(?:stop listening|stop|cancel)$/i.test(command)) { stopVectorListening("MIC OFF","Listening stopped."); return; }
+      if (/^(?:note\b|log improvement\b|remember\b)/i.test(command)) {
+        saveVectorNote(command.replace(/^(?:note\b|log improvement\b|remember\b)[\s:,-]*/i,""));
+        return;
+      }
+      if (/^(?:notes|show notes|list notes)$/i.test(command)) {
+        vectorMessage(vectorSessionNotes.length ? vectorSessionNotes.slice(-3).map(x=>x.text).join(" • ") : "No saved local notes.");
+        return;
+      }
+      const lower = command.toLowerCase();
+      if (/\b(status|lights|lighting|on|off|temperature)\b/.test(lower) && !/\b(turn|set|switch|toggle|change|make|start|stop|unlock|lock|open|close|run|activate)\b/.test(lower)) {
+        const room = homeRooms().find(r=>lower.includes(r.name.toLowerCase()));
+        if (room && !/\btemperature\b/.test(lower)) {
+          const known = roomState(room);
+          vectorSpeak(room.name+": "+(known==="on"?"lights on":known==="off"?"lights off":"lighting status unavailable")+".");
+          return;
+        }
+        if (lower.includes("temperature")) {
+          const temp = states.get("sensor.hallway_hallway_temperature");
+          vectorSpeak(temp && !["unknown","unavailable"].includes(temp.state) ? "Indoor temperature: "+fmtState(temp)+".":"Indoor temperature unavailable.");
+          return;
+        }
+        if (/\b(home|house|all)\b/.test(lower) || lower==="status") {
+          const rooms = homeRooms();
+          vectorSpeak(rooms.length ? rooms.map(r=>r.name+": "+roomState(r)).join(" · "):"No configured rooms.");
+          return;
+        }
+      }
+      if (/^(?:help|what can you do)$/i.test(command)) {
+        vectorMessage("Ask for a configured room's lighting status, home status, temperature, or say “Note” followed by an improvement.");
+        return;
+      }
+      vectorInput.value = raw;
+      vectorMessage("Not a supported read-only command. Save as note, or use the normal dashboard. No action sent.");
+    }
+    // Start and stop are deliberately explicit. Stale callbacks cannot reopen
+    // a mic or change the state after exit, re-pair, page hide, or cancellation.
+    function stopVectorListening(label="MIC OFF",message=null) {
+      ++vectorEpoch;
+      if (vectorTimer) clearTimeout(vectorTimer);
+      if (vectorSampleTimer) clearInterval(vectorSampleTimer);
+      vectorTimer = vectorSampleTimer = null;
+      if (vectorRecognition) {
+        const old = vectorRecognition; vectorRecognition = null;
+        try { old.abort(); } catch { /* already stopped */ }
+      }
+      if (vectorStream) { for (const t of vectorStream.getTracks()) t.stop(); vectorStream = null; }
+      if (vectorAudio) { try { vectorAudio.close().catch(()=>{}); } catch {} vectorAudio = null; }
+      vectorMode = "off";
+      vectorIndicator(label);
+      if (message) vectorMessage(message);
+    }
+    function onVectorWake(transcript) {
+      // Whole leading phrase only. "Did you say Hey Vector" cannot trigger.
+      const m = /^\s*hey[ ,]+vector\b[\s,!.?:-]*(.*)$/i.exec(transcript);
+      return m ? m[1].trim() : null;
+    }
+    async function armVector() {
+      if (vectorPanel.hidden || vectorMode!=="off") return;
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition || !("processLocally" in Recognition.prototype)) {
+        vectorMessage("On-device speech recognition is unavailable. Try Mic check, or select the input for Meta dictation.");
+        return;
+      }
+      stopVectorListening();
+      const epoch = vectorEpoch;
+      const recognition = new Recognition();
+      recognition.processLocally = true;
+      recognition.lang = "en-US";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      vectorMode = "starting";
+      vectorIndicator("STARTING…",true);
+      vectorMessage("Starting local speech recognition. Allow the microphone only if you want to test.");
+      vectorRecognition = recognition;
+      vectorTimer = setTimeout(()=>{ if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Wake test ended."); },VECTOR_MAX_ARM_MS);
+      recognition.onstart = () => {
+        if(epoch!==vectorEpoch)return;
+        vectorMode = "wake";
+        vectorIndicator("ARMED · LOCAL",true);
+        vectorMessage("Say “Hey Vector” to activate.");
+      };
+      recognition.onresult = event => {
+        if(epoch!==vectorEpoch || vectorPanel.hidden || document.hidden)return;
+        for(let i=event.resultIndex;i<event.results.length;i++){
+          const result = event.results[i];
+          if(!result.isFinal)continue;
+          const transcript = result[0]?.transcript || "";
+          if(vectorMode==="command" && Date.now()>vectorCommandDeadline){
+            vectorMode="wake";
+            vectorIndicator("ARMED · LOCAL",true);
+          }
+          if(vectorMode==="wake"){
+            const rest=onVectorWake(transcript);
+            if(rest===null)continue;
+            vectorIndicator("WAKE DETECTED",true);
+            vectorMode="command";
+            vectorCommandDeadline=Date.now()+VECTOR_COMMAND_MS;
+            vectorMessage("Wake detected. Say a room status or a note.");
+            if(rest){stopVectorListening("WAKE DETECTED · MIC OFF");vectorCommand(rest);}
+          } else if(vectorMode==="command"){
+            stopVectorListening("WAKE DETECTED · MIC OFF");
+            vectorCommand(transcript);
+          }
+        }
+      };
+      recognition.onerror = event => {
+        if(epoch!==vectorEpoch)return;
+        const reason=event.error==="not-allowed"?"Microphone permission denied.":event.error==="language-not-supported"?"Local speech model unavailable.":"Local speech recognition failed.";
+        stopVectorListening("MIC OFF",reason+" Use the input for dictation.");
+      };
+      recognition.onend = () => {
+        if(epoch!==vectorEpoch)return;
+        stopVectorListening("MIC OFF","Speech session ended. Tap Arm to run another test.");
+      };
+      try {
+        // No automatic model install or cloud fallback. A local pack may
+        // require separate installation by the device's owner.
+        if(typeof Recognition.available==="function"){
+          const availability=await Recognition.available({langs:["en-US"],processLocally:true});
+          if(epoch!==vectorEpoch)return;
+          if(availability!=="available"){stopVectorListening("MIC OFF","Local English speech model is not ready. Use Meta dictation.");return;}
+        }
+        if(epoch!==vectorEpoch || vectorPanel.hidden || document.hidden)return;
+        recognition.start();
+      } catch { if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Unable to start on-device speech. Try Mic check."); }
+    }
+    async function checkVectorMic() {
+      if(vectorPanel.hidden || vectorMode!=="off")return;
+      if(!navigator.mediaDevices?.getUserMedia){vectorMessage("Microphone API unavailable on this glasses app.");return;}
+      stopVectorListening();
+      const epoch=vectorEpoch;
+      vectorMode="mic";
+      vectorIndicator("MIC CHECK",true);
+      vectorMessage("Allow the microphone and speak. Audio level only, no recording or upload.");
+      vectorTimer=setTimeout(()=>{if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Microphone check timed out. No audio kept.");},15000);
+      try{
+        const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true},video:false});
+        if(epoch!==vectorEpoch || vectorPanel.hidden || document.hidden){for(const t of stream.getTracks())t.stop();return;}
+        vectorStream=stream;
+        const Audio=window.AudioContext||window.webkitAudioContext;
+        if(!Audio){stopVectorListening("MIC OFF","Microphone permission granted; audio level API unavailable.");return;}
+        vectorAudio=new Audio();
+        await vectorAudio.resume();
+        if(epoch!==vectorEpoch)return;
+        const analyser=vectorAudio.createAnalyser();
+        analyser.fftSize=512;
+        vectorAudio.createMediaStreamSource(stream).connect(analyser);
+        const data=new Float32Array(analyser.fftSize);
+        const start=Date.now();
+        let peak=0;
+        vectorSampleTimer=setInterval(()=>{
+          if(epoch!==vectorEpoch)return;
+          analyser.getFloatTimeDomainData(data);
+          const rms=Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length);
+          peak=Math.max(peak,rms);
+          vectorMessage("Microphone open · Speak now · Level "+Math.min(100,Math.round(rms*350))+"%");
+          if(Date.now()-start>5500)stopVectorListening("MIC OFF",peak>.008?"Microphone works; speech energy detected. No audio saved.":"Microphone opened but no strong audio detected. No audio saved.");
+        },180);
+      } catch(e){
+        if(epoch===vectorEpoch)stopVectorListening("MIC OFF",e?.name==="NotAllowedError"?"Microphone access denied or unavailable for this app. Meta dictation is the fallback.":"Microphone check failed. No audio retained.");
+      }
+    }
+    function openVector(){
+      if(!token || !vectorPanel.hidden)return;
+      vectorSessionNotes=loadVectorNotes();
+      renderVectorNotes();
+      vectorPanel.hidden=false;
+      document.getElementById("app").inert=true;
+      vectorIndicator("MIC OFF");
+      vectorMessage("Ready. Ask for room status or record an improvement.");
+      vectorInput.value="";
+      vectorWake.focus();
+    }
+    function closeVector(){
+      if(vectorPanel.hidden)return;
+      stopVectorListening();
+      vectorPanel.hidden=true;
+      document.getElementById("app").inert=false;
+      vectorInput.blur();
+    }
+    vectorSend.addEventListener("click",()=>{stopVectorListening();vectorCommand(vectorInput.value);});
+    vectorNote.addEventListener("click",()=>{stopVectorListening();saveVectorNote(vectorInput.value);});
+    vectorWake.addEventListener("click",armVector);
+    vectorMic.addEventListener("click",checkVectorMic);
+    vectorStop.addEventListener("click",()=>stopVectorListening("MIC OFF","Listening stopped."));
+    vectorClose.addEventListener("click",()=>{closeVector();openDetail("home");});
+    vectorInput.addEventListener("focus",()=>{if(vectorMode!=="off")stopVectorListening();});
+    // Capture the Neural Band's D-pad keys before the room-grid handler.
+    document.addEventListener("keydown",event=>{
+      if(vectorPanel.hidden)return;
+      event.stopImmediatePropagation();
+      if(event.key==="Escape"){event.preventDefault();closeVector();openDetail("home");return;}
+      if(document.activeElement===vectorInput){
+        if(event.key==="Enter" && !event.isComposing && vectorInput.value.trim()){event.preventDefault();vectorSend.click();}
+        if(event.key==="ArrowDown" && !event.isComposing){event.preventDefault();vectorSend.focus();}
+        // Arrow keys should remain available to the platform text composer.
+        if(event.key==="Tab")return;
+        return;
+      }
+      const pos=vectorControls.indexOf(document.activeElement);
+      if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)){
+        event.preventDefault();
+        const step=event.key==="ArrowUp"?-2:event.key==="ArrowDown"?2:event.key==="ArrowLeft"?-1:1;
+        let next=Math.max(0,Math.min(vectorControls.length-1,pos+step));
+        while(vectorControls[next]?.disabled && next>0 && next<vectorControls.length-1)next+=step>0?1:-1;
+        if(!vectorControls[next]?.disabled)vectorControls[next]?.focus();
+      } else if(event.key==="Enter" && document.activeElement?.tagName==="BUTTON"){
+        event.preventDefault();document.activeElement.click();
+      }
+    },true);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVectorListening();});
+    window.addEventListener("pagehide",()=>stopVectorListening());
+
     // ----- Bootstrap ------------------------------------------------------
 
     async function startGlance() {
@@ -1479,7 +1789,7 @@
           let idx=focusedCellIndex;
           if(k==="ArrowLeft")idx=Math.max(0,idx-1);
           if(k==="ArrowRight")idx=Math.min(items.length-1,idx+1);
-          if(k==="ArrowDown")idx=idx<n?Math.min(n+4,idx+4<n?idx+4:n+(idx%4)):idx;
+          if(k==="ArrowDown")idx=idx<n?Math.min(items.length-1,idx+4<n?idx+4:n+(idx%4)):idx;
           if(k==="ArrowUp"){
             if(idx>=n)idx=Math.max(0,Math.min(n-1,(Math.ceil(n/4)-1)*4+Math.min(idx-n,3)));
             else if(idx>=4)idx-=4;
@@ -1564,6 +1874,7 @@
       touchStartY = e.changedTouches[0].screenY;
     });
     document.addEventListener("touchend", (e) => {
+      if (!vectorPanel.hidden) return;
       if (!e.changedTouches.length || cards.length === 0) return;
       const dx = e.changedTouches[0].screenX - touchStartX;
       const dy = e.changedTouches[0].screenY - touchStartY;
