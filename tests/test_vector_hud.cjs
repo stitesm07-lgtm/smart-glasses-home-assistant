@@ -69,6 +69,23 @@ const run=expr=>vm.runInContext(expr,ctx);
   await run("checkVectorMic()");
   assert.equal(tracksStopped,1);
   assert.match(el("answer").textContent,/permission granted/);
+  for(const name of ["NotFoundError","NotAllowedError","NotReadableError","OverconstrainedError","SecurityError","AbortError","TypeError"]){
+    navigator.mediaDevices.getUserMedia=async constraints=>{
+      assert.equal(constraints.audio,true);
+      throw Object.assign(new Error("test failure"),{name});
+    };
+    await run("checkVectorMic()");
+    assert.match(el("answer").textContent,new RegExp(name));
+    assert.equal(el("state").textContent,"MIC OFF");
+  }
+  window.isSecureContext=false;
+  await run("checkVectorMic()");
+  assert.match(el("answer").textContent,/InsecureContext/);
+  window.isSecureContext=true;
+  document.permissionsPolicy={allowsFeature:()=>false};
+  await run("checkVectorMic()");
+  assert.match(el("answer").textContent,/PermissionsPolicy/);
+  delete document.permissionsPolicy;
   run("closeVector()");
   assert.equal(el("panel").hidden,true);
   assert.ok(!/callService\(/.test(code),"VECTOR must never dispatch an HA service");

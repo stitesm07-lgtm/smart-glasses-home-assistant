@@ -1611,19 +1611,41 @@
         recognition.start();
       } catch { if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Unable to start on-device speech. Try Mic check."); }
     }
+    function vectorMicError(err, phase) {
+      const name=String(err?.name || "UnknownError").slice(0,40);
+      if(phase==="meter")return "Mic granted; meter failed ("+name+"). Audio access works; no audio kept.";
+      const guide={
+        NotFoundError:"No input exposed. Check verified Developer Mode, firmware and how the app was opened.",
+        NotAllowedError:"Permission denied. Check app menu > Permissions and developer eligibility.",
+        NotReadableError:"Mic busy or unavailable. End calls or other voice capture and retry.",
+        OverconstrainedError:"Input constraint not supported.",
+        SecurityError:"Capture blocked by the web runtime.",
+        AbortError:"Capture was interrupted.",
+        TypeError:"Microphone API rejected the request."
+      };
+      return name+": "+(guide[name] || "Microphone capture failed; no audio retained.");
+    }
     async function checkVectorMic() {
       if(vectorPanel.hidden || vectorMode!=="off")return;
-      if(!navigator.mediaDevices?.getUserMedia){vectorMessage("Microphone API unavailable on this glasses app.");return;}
+      if(window.isSecureContext===false){vectorMessage("InsecureContext: this app is not running in a secure HTTPS context.");return;}
+      const policy=document.permissionsPolicy || document.featurePolicy;
+      if(policy?.allowsFeature && !policy.allowsFeature("microphone")){vectorMessage("PermissionsPolicy: this page is not permitted to use the microphone.");return;}
+      if(!navigator.mediaDevices?.getUserMedia){vectorMessage("NoMediaDevices: microphone API unavailable on this glasses app.");return;}
       stopVectorListening();
       const epoch=vectorEpoch;
       vectorMode="mic";
       vectorIndicator("MIC CHECK",true);
       vectorMessage("Allow the microphone and speak. Audio level only, no recording or upload.");
       vectorTimer=setTimeout(()=>{if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Microphone check timed out. No audio kept.");},15000);
+      let phase="capture";
       try{
-        const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true},video:false});
+        const stream=await navigator.mediaDevices.getUserMedia({audio:true});
         if(epoch!==vectorEpoch || vectorPanel.hidden || document.hidden){for(const t of stream.getTracks())t.stop();return;}
         vectorStream=stream;
+        phase="meter";
+        const tracks=stream.getAudioTracks?.() || stream.getTracks();
+        if(!tracks.length){stopVectorListening("MIC OFF","NoAudioTrack: capture returned no microphone track.");return;}
+        for(const track of tracks)track.addEventListener?.("ended",()=>{if(epoch===vectorEpoch)stopVectorListening("MIC OFF","Microphone track ended. No audio kept.");},{once:true});
         const Audio=window.AudioContext||window.webkitAudioContext;
         if(!Audio){stopVectorListening("MIC OFF","Microphone permission granted; audio level API unavailable.");return;}
         vectorAudio=new Audio();
@@ -1644,7 +1666,7 @@
           if(Date.now()-start>5500)stopVectorListening("MIC OFF",peak>.008?"Microphone works; speech energy detected. No audio saved.":"Microphone opened but no strong audio detected. No audio saved.");
         },180);
       } catch(e){
-        if(epoch===vectorEpoch)stopVectorListening("MIC OFF",e?.name==="NotAllowedError"?"Microphone access denied or unavailable for this app. Meta dictation is the fallback.":"Microphone check failed. No audio retained.");
+        if(epoch===vectorEpoch)stopVectorListening("MIC OFF",vectorMicError(e,phase));
       }
     }
     function openVector(){
