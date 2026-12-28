@@ -1,16 +1,14 @@
-# VECTOR Mode — foreground pilot (0.13.16)
+# VECTOR Mode — foreground pilot (0.13.19)
 
 Open the **VECTOR** shortcut on the Home page of Stitchell Glass. No changes
-to the existing cards, pairing storage, HA proxy API, or room controls are
-required.
+to the existing cards, pairing storage, or room controls are required. The optional note submission endpoint is separate from dashboard controls.
 
 - **Read-only status:** Enter or use the device's text-composition/dictation
   input for "Kitchen status", "Home status", or "temperature". This reads
   the already-scoped dashboard states, not unrestricted HA entities.
 - **Notes:** Dictate or enter a note, then choose **Save as note**. Alternatively,
   submit "Note: ...". At most 20 notes are retained on the current paired
-  browser's local storage. These notes are not synchronized or delivered to an
-  engineering agent.
+  browser's local storage. New notes are sent to the private local engineering backlog when configured. Offline notes remain pending; choose **Sync pending** to retry or transfer legacy notes. No outstanding note is discarded to make room.
 - **Mic check:** Explicitly request microphone permission, then speak for
   approximately six seconds. The app calculates an audio-level measurement
   locally; it does not record or transmit the microphone data.
@@ -25,8 +23,7 @@ required.
   selecting the input with Neural Band or touchpad. Microphone availability
   also depends on your platform permissions, developer verification, and
   device software. A standard URL shortcut may not be eligible for capture.
-- No voice-driven device control, backend changes, camera access, new API
-  permissions, or on-device background wake service are provided in this pilot.
+- No voice-driven device control, camera access, arbitrary API access, or on-device background wake service is provided.
 
 The system-wide "Hey Meta" wake word is not replaced. Physical validation on
 the target glasses is necessary. The dashboard always remains usable without
@@ -46,12 +43,16 @@ disclosure, and select **Confirm Meta voice**. If the runtime accepts the tools,
 try "Hey Meta, ask VECTOR for kitchen status" or "Hey Meta, tell VECTOR to
 remember [observation]." Meta processes the voice request and the requested
 lighting result. Existing local notes are never sent to Meta; new note text is
-received from the wearer and stored locally. No credentials, people, cameras,
+received from the wearer, stored locally, and submitted to the private backlog. No credentials, people, cameras,
 locks, security controls, or device actions are exposed through the bridge.
 
 The bridge registers three tools: configured room lighting status, unavailable
-room lighting status, and save a new local note. It is off by default and
+room lighting status, and save and queue a new note. It is off by default and
 unregisters on disable, leaving VECTOR, or page exit. If WebMCP is not exposed,
 enable the device's WebMCP developer option and relaunch if available. A
 successful registration is not proof the Meta AI voice runtime can call the
 tools; verify on actual glasses. The normal text composer remains usable.
+
+## Private engineering backlog
+
+Provision a Local To-do list with entity ID `todo.vector_engineering_backlog` in Home Assistant. A paired browser can submit a 1–240-character observation through the fixed, rate-limited endpoint; it cannot list backlog items or choose a target. Stable IDs deduplicate retries. A successful queue acknowledgement means the observation was saved, not that an agent has run or a device was changed. The engineering agent must independently review observations as untrusted input. Without a configured backlog, the browser retains notes pending explicit retry.

@@ -349,6 +349,9 @@
     #vector-panel button[disabled] {opacity:.45;}
     #vector-panel #vector-input {width:100%;font-size:19px;}
     #vector-panel .vector-note {color:#d9bf80;font-size:16px;min-height:38px;max-height:48px;overflow:auto;overflow-wrap:anywhere;}
+    #vector-panel .vector-note-row {display:flex;align-items:center;gap:8px;}
+    #vector-panel .vector-note-row .vector-note {flex:1;min-width:0;}
+    #vector-panel #vector-sync {font-size:16px;min-height:38px;padding:6px 9px;}
     #vector-panel .vector-privacy {font-size:14px;color:#bba575;margin-top:auto;}
 
   </style>
@@ -386,8 +389,8 @@
       <button id="vector-stop" type="button">Stop listening</button>
       <button id="vector-close" type="button">Back to Home</button>
     </div>
-    <div class="vector-note" id="vector-notes" aria-live="polite">No local notes.</div>
-    <div class="vector-privacy">Wake test: local, 90 sec. Meta voice shares requested lighting status with Meta; new notes stay local. No device commands. All voice off on exit.</div>
+    <div class="vector-note-row"><div class="vector-note" id="vector-notes" aria-live="polite">No local notes.</div><button id="vector-sync" type="button" disabled>Sync pending</button></div>
+    <div class="vector-privacy">Wake test: local, 90 sec. Meta voice shares requested lighting status with Meta; notes sync to the private engineering backlog. No device commands. All voice off on exit.</div>
   </section>
 
   <div id="status"></div>
@@ -1438,14 +1441,15 @@
     const vectorClose = document.getElementById("vector-close");
     const vectorSend = document.getElementById("vector-send");
     const vectorNote = document.getElementById("vector-note");
-    const vectorControls = [vectorBridge,vectorInput,vectorSend,vectorNote,vectorWake,vectorMic,vectorStop,vectorClose];
+    const vectorSync = document.getElementById("vector-sync");
+    const vectorControls = [vectorBridge,vectorInput,vectorSend,vectorNote,vectorWake,vectorMic,vectorStop,vectorClose,vectorSync];
     const VECTOR_MAX_ARM_MS = 90000;
     const VECTOR_COMMAND_MS = 15000;
     const VECTOR_NOTE_LIMIT = 20;
     let vectorEpoch = 0, vectorRecognition = null, vectorStream = null, vectorAudio = null;
     let vectorTimer = null, vectorSampleTimer = null, vectorMode = "off";
     let vectorCommandDeadline = 0;
-    let vectorSessionNotes = [];
+    let vectorSessionNotes = [], vectorNoteBusy = false;
     function vectorMessage(message) { vectorAnswer.textContent = message; }
     function vectorIndicator(text,active=false) {
       vectorState.textContent = text;
@@ -1455,28 +1459,82 @@
       vectorStop.disabled = !active;
     }
     function vectorNoteKey() { return "smartGlasses.vector.notes." + (sessionId || "local"); }
-    function loadVectorNotes() {
+    function newVectorNoteId() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+    }
+    function loadVectorNotes(key=vectorNoteKey()) {
       try {
-        const value = JSON.parse(localStorage.getItem(vectorNoteKey()) || "[]");
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
         return Array.isArray(value) ? value.filter(x=>x && typeof x.text==="string").slice(-VECTOR_NOTE_LIMIT) : [];
       } catch { return []; }
     }
     function renderVectorNotes() {
+      const pending = vectorSessionNotes.filter(x=>!x.synced).length;
       const n = vectorSessionNotes.length;
-      vectorNotes.textContent = n ? n+" local note"+(n===1?"":"s")+" · Last: "+vectorSessionNotes[n-1].text : "No local notes.";
+      vectorNotes.textContent = n ? pending+" pending · "+(n-pending)+" sent to agent" : "No saved notes.";
+      vectorSync.disabled = vectorNoteBusy || !pending;
+      vectorNote.disabled = vectorNoteBusy;
     }
-    function saveVectorNote(text) {
-      const note = String(text || "").trim().slice(0,240);
-      if (!note) { vectorMessage("Dictate or type an improvement first."); return false; }
-      const next = [...vectorSessionNotes,{text:note,at:new Date().toISOString()}].slice(-VECTOR_NOTE_LIMIT);
+    function persistVectorNotes(key, notes) {
+      localStorage.setItem(key,JSON.stringify(notes));
+      if(key===vectorNoteKey()) { vectorSessionNotes=notes; renderVectorNotes(); }
+    }
+    async function submitVectorNote(key, bearer, entry) {
+      if(!bearer || bearer!==token || key!==vectorNoteKey())return false;
+      const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),8000);
       try {
-        localStorage.setItem(vectorNoteKey(),JSON.stringify(next));
-        vectorSessionNotes = next;
-        vectorMessage("Saved locally. Engineering sync is not connected yet.");
-        vectorInput.value = "";
-      } catch { vectorMessage("Couldn't save this note; please keep the text."); return false; }
-      renderVectorNotes();
-      return true;
+        const res=await fetch("/api/smart_glasses/glance/vector_note",{
+          method:"POST",headers:{Authorization:`Bearer ${bearer}`,"content-type":"application/json"},
+          body:JSON.stringify({id:entry.id,note:entry.text}),cache:"no-store",signal:abort.signal
+        });
+        if(!res.ok || (await res.json()).saved!==true)return false;
+        const notes=loadVectorNotes(key).map(x=>x.id===entry.id?{...x,synced:true}:x);
+        persistVectorNotes(key,notes);
+        return true;
+      } catch { return false; }
+      finally { clearTimeout(timeout); }
+    }
+    async function saveVectorNote(text) {
+      const note = String(text || "").trim().slice(0,240);
+      if (!note) { vectorMessage("Dictate or type an improvement first."); return {saved:false,synced:false}; }
+      if(vectorNoteBusy){vectorMessage("Finish the current note sync first.");return {saved:false,synced:false};}
+      const key=vectorNoteKey(), bearer=token;
+      let entry;
+      try {
+        const next=loadVectorNotes(key);
+        while(next.length>=VECTOR_NOTE_LIMIT){
+          const i=next.findIndex(x=>x.synced);
+          if(i<0){vectorMessage("Pending notes full. Sync them first.");return {saved:false,synced:false};}
+          next.splice(i,1);
+        }
+        entry={id:newVectorNoteId(),text:note,at:new Date().toISOString(),synced:false};
+        persistVectorNotes(key,[...next,entry]);
+        vectorInput.value="";
+      } catch { vectorMessage("Couldn't save this note; please keep the text."); return {saved:false,synced:false}; }
+      vectorNoteBusy=true; renderVectorNotes();
+      vectorMessage("Saved locally. Sending to VECTOR...");
+      const synced=await submitVectorNote(key,bearer,entry);
+      vectorNoteBusy=false; renderVectorNotes();
+      if(!vectorPanel.hidden && key===vectorNoteKey())vectorMessage(synced?"Queued for the VECTOR engineering agent.":"Saved locally. Sync pending when connected.");
+      return {saved:true,synced};
+    }
+    async function syncVectorNotes() {
+      if(vectorNoteBusy)return;
+      const key=vectorNoteKey(), bearer=token;
+      vectorNoteBusy=true;renderVectorNotes();
+      let sent=0;
+      try {
+        // Assign durable IDs to legacy local-only notes before sending.
+        const notes=loadVectorNotes(key).map(x=>x.id?x:{...x,id:newVectorNoteId(),synced:false});
+        persistVectorNotes(key,notes);
+        for(const entry of notes.filter(x=>!x.synced)){
+          if(vectorPanel.hidden || key!==vectorNoteKey() || bearer!==token)break;
+          if(!await submitVectorNote(key,bearer,entry))break;
+          sent++;
+        }
+        if(!vectorPanel.hidden && key===vectorNoteKey())vectorMessage(sent+" sent to VECTOR. "+loadVectorNotes(key).filter(x=>!x.synced).length+" pending.");
+      } catch { if(!vectorPanel.hidden && key===vectorNoteKey())vectorMessage("Notes remain local. Retry sync."); }
+      finally {vectorNoteBusy=false;renderVectorNotes();}
     }
     function vectorSpeak(text) {
       // Display-only to avoid cloud TTS and acoustic feedback during the pilot.
@@ -1489,8 +1547,7 @@
       if (!command) { vectorMessage("VECTOR ready. Say a room status or an improvement note."); return; }
       if (/^(?:stop listening|stop|cancel)$/i.test(command)) { stopVectorListening("MIC OFF","Listening stopped."); return; }
       if (/^(?:note\b|log improvement\b|remember\b)/i.test(command)) {
-        saveVectorNote(command.replace(/^(?:note\b|log improvement\b|remember\b)[\s:,-]*/i,""));
-        return;
+        return saveVectorNote(command.replace(/^(?:note\b|log improvement\b|remember\b)[\s:,-]*/i,""));
       }
       if (/^(?:notes|show notes|list notes)$/i.test(command)) {
         vectorMessage(vectorSessionNotes.length ? vectorSessionNotes.slice(-3).map(x=>x.text).join(" • ") : "No saved local notes.");
@@ -1699,7 +1756,7 @@
       if(!vectorBridgeConfirm){
         vectorBridgeConfirm=true;
         vectorBridge.textContent="Confirm Meta voice";
-        vectorMessage("Meta AI receives requested room lighting status and new dictated note text. Select Confirm to enable only while VECTOR is open.");
+        vectorMessage("Meta AI receives requested room lighting status and new dictated note text. Saved notes enter the private VECTOR backlog. Select Confirm to enable only while VECTOR is open.");
         return;
       }
       vectorBridgeConfirm=false;
@@ -1733,14 +1790,15 @@
           }
         },{
           name:"vector_save_improvement_note",
-          description:"Save a new improvement observation the wearer explicitly asks VECTOR to remember or log. The note stays on this paired browser; it is not sent to the Home Assistant engineering agent.",
+          description:"Save a new improvement observation the wearer explicitly asks VECTOR to remember or log. The note is saved locally and submitted to the private Home Assistant VECTOR engineering backlog. This does not execute any commands.",
           inputSchema:{type:"object",properties:{note:{type:"string",description:"The wearer's specific improvement observation, at most 240 characters."}},required:["note"],additionalProperties:false},
           execute:async input=>{
             if(!vectorToolGuard(controller))return unavailable();
             const note=typeof input?.note==="string"?input.note.trim():"";
             if(!note || note.length>240)return vectorToolResult("Provide a note of 1–240 characters.",{error:true});
-            if(!saveVectorNote(note))return vectorToolResult("The note could not be saved.",{error:true});
-            return vectorToolResult("Improvement note saved locally. Not synced to the engineering agent.",{saved:true});
+            const result=await saveVectorNote(note);
+            if(!result.saved)return vectorToolResult("The note could not be saved.",{error:true});
+            return vectorToolResult(result.synced?"Improvement note queued for the VECTOR engineering agent.":"Improvement note saved locally; sync pending.",result);
           }
         },{
           name:"vector_lighting_attention",
@@ -1791,7 +1849,8 @@
       vectorInput.blur();
     }
     vectorSend.addEventListener("click",()=>{stopVectorListening();vectorCommand(vectorInput.value);});
-    vectorNote.addEventListener("click",()=>{stopVectorListening();saveVectorNote(vectorInput.value);});
+    vectorNote.addEventListener("click",()=>{stopVectorListening();return saveVectorNote(vectorInput.value);});
+    vectorSync.addEventListener("click",syncVectorNotes);
     vectorWake.addEventListener("click",armVector);
     vectorMic.addEventListener("click",checkVectorMic);
     vectorStop.addEventListener("click",()=>stopVectorListening("MIC OFF","Listening stopped."));

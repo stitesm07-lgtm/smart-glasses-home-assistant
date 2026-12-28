@@ -22,6 +22,7 @@ Three audiences, three auth modes:
    - ``GET  /api/smart_glasses/glance/cards``
    - ``GET  /api/smart_glasses/glance/states``       — only entities on cards
    - ``POST /api/smart_glasses/glance/call_service`` — only services on cards
+   - ``POST /api/smart_glasses/glance/vector_note`` — fixed private backlog only
    - ``WS   /api/smart_glasses/glance/ws``            — filtered state_changed
 
 3. **Phone / desktop browser** (``requires_auth = True``, admin user).
@@ -38,6 +39,7 @@ revocation) that reviewers should evaluate instead of HA LLATs.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -1436,6 +1438,95 @@ class GlanceCallServiceView(HomeAssistantView):
         return self.json({"ok": True})
 
 
+# This one-way exception to card scope accepts observations, not commands.
+_VECTOR_BACKLOG = "todo.vector_engineering_backlog"
+_VECTOR_NOTE_MAX_ITEMS = 200
+_VECTOR_NOTE_ID = re.compile(r"[0-9a-f]{32}")
+
+
+class GlanceVectorNoteView(HomeAssistantView):
+    """Submit an observation to the fixed local VECTOR engineering backlog.
+
+    No note listing, arbitrary target, device action, or agent execution is
+    exposed. Use a persisted client ID to make a retry safe after a timeout.
+    """
+
+    url = f"{API_PREFIX}/glance/vector_note"
+    name = f"{DOMAIN}:glance_vector_note"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        pairing, err = _require_glasses_pairing(self, request, hass)
+        if err is not None:
+            return err
+        assert pairing is not None
+        token_hash = pairing.get("token_hash")
+        if not isinstance(token_hash, str) or not token_hash:
+            return self.json_message("invalid token", status_code=401)
+        if not _csrf_guard(request):
+            return self.json_message("cross-origin request", status_code=403)
+        buckets = hass.data[DOMAIN].setdefault("vector_note_rates", {})
+        if not _sliding_window_allow(buckets, token_hash, 30):
+            return self.json_message("try again in a minute", status_code=429)
+        raw = await _read_body_capped(request, max_bytes=2048)
+        if raw is None:
+            return self.json_message("body too large", status_code=413)
+        try:
+            body = json.loads(raw)
+        except (ValueError, UnicodeError):
+            return self.json_message("invalid json", status_code=400)
+        if not isinstance(body, dict) or set(body) != {"id", "note"}:
+            return self.json_message("invalid note fields", status_code=400)
+        note_id, note = body["id"], body["note"]
+        if not isinstance(note_id, str) or not _VECTOR_NOTE_ID.fullmatch(note_id):
+            return self.json_message("invalid note id", status_code=400)
+        if not isinstance(note, str) or not note.strip() or len(note) > 240:
+            return self.json_message("invalid note", status_code=400)
+        note = note.strip()
+        if any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xD800 <= ord(c) <= 0xDFFF for c in note):
+            return self.json_message("invalid note characters", status_code=400)
+
+        # Serialize duplicate detection and insertion, including concurrent
+        # retries from different browser contexts. Do not return note content.
+        marker = "VECTOR glasses observation id: " + note_id
+        target = {"entity_id": _VECTOR_BACKLOG}
+        lock = hass.data[DOMAIN].setdefault("vector_note_lock", asyncio.Lock())
+        async with lock:
+            _, err = _require_glasses_pairing(self, request, hass)
+            if err is not None:
+                return err
+            state = hass.states.get(_VECTOR_BACKLOG)
+            if state is None or state.state in ("unknown", "unavailable"):
+                return self.json_message("backlog unavailable", status_code=503)
+            try:
+                result = await hass.services.async_call(
+                    "todo", "get_items", {"status": ["needs_action", "completed"]},
+                    target=target, blocking=True, return_response=True,
+                )
+                items = result[_VECTOR_BACKLOG]["items"]
+                if not isinstance(items, list):
+                    raise ValueError("invalid todo response")
+                for item in items:
+                    if item.get("description") == marker:
+                        if item.get("summary") != note:
+                            return self.json_message("note id conflict", status_code=409)
+                        return self.json({"saved": True, "duplicate": True})
+                if len(items) >= _VECTOR_NOTE_MAX_ITEMS:
+                    return self.json_message("backlog full", status_code=409)
+                _, err = _require_glasses_pairing(self, request, hass)
+                if err is not None:
+                    return err
+                await hass.services.async_call(
+                    "todo", "add_item", {"item": note, "description": marker},
+                    target=target, blocking=True,
+                )
+            except Exception:  # noqa: BLE001
+                # Exception context can include private observation text.
+                return self.json_message("backlog unavailable", status_code=503)
+        return self.json({"saved": True, "duplicate": False})
+
+
 class GlanceWebSocketView(HomeAssistantView):
     """Real-time state stream for the glasses.
 
@@ -1542,6 +1633,7 @@ ALL_VIEWS: list[type[HomeAssistantView]] = [
     GlanceStatesView,
     GlanceCameraSnapshotView,
     GlanceCallServiceView,
+    GlanceVectorNoteView,
     GlanceWebSocketView,
 ]
 
