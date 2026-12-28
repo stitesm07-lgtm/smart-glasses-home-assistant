@@ -23,6 +23,7 @@ Three audiences, three auth modes:
    - ``GET  /api/smart_glasses/glance/states``       — only entities on cards
    - ``POST /api/smart_glasses/glance/call_service`` — only services on cards
    - ``POST /api/smart_glasses/glance/music_action`` — fixed Music Assistant room controls
+   - ``POST /api/smart_glasses/glance/music_catalog`` — scoped catalog and explicit selection
    - ``POST /api/smart_glasses/glance/vector_note`` — fixed private backlog only
    - ``WS   /api/smart_glasses/glance/ws``            — filtered state_changed
 
@@ -54,6 +55,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.camera import async_get_image
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     API_PREFIX,
@@ -1623,6 +1625,187 @@ class GlanceMusicActionView(HomeAssistantView):
         return self.json({"ok": True})
 
 
+# Catalog metadata comes only from the existing Music Assistant connection.
+# Opaque, short-lived, pairing/room-bound tickets prevent clients from passing
+# arbitrary media URLs or provider identifiers to the playback service.
+_GLASS_CATALOG_TYPES = frozenset({"track", "playlist"})
+_GLASS_CATALOG_URI = re.compile(r"[a-zA-Z0-9_.-]+://(?:track|playlist)/[a-zA-Z0-9_./:%+\-]+")
+_GLASS_CATALOG_PAGE = 20
+_GLASS_CATALOG_TTL = 600
+_GLASS_CATALOG_MAX_TICKETS = 500
+
+
+def _glass_catalog_entry(hass: HomeAssistant) -> str:
+    entries = hass.config_entries.async_entries("music_assistant")
+    loaded = [e.entry_id for e in entries if getattr(e.state, "value", e.state) == "loaded"]
+    if len(loaded) != 1:
+        raise ValueError("Music Assistant is not connected")
+    return loaded[0]
+
+
+def _glass_catalog_target(hass: HomeAssistant, room: str, entry_id: str) -> tuple[str, tuple[str, ...]] | None:
+    eid = _GLASS_MUSIC_ROOMS.get(room)
+    state = hass.states.get(eid) if eid else None
+    if room == "spotify" or not eid or not _glass_music_available(state):
+        return None
+    if room in ("whole-house", "compatibility"):
+        raw = state.attributes.get("group_members") or []
+        if (not isinstance(raw, (list, tuple)) or not raw
+                or any(not isinstance(member, str) or member not in _GLASS_MUSIC_INDIVIDUALS for member in raw)
+                or len(set(raw)) != len(raw)):
+            return None
+        members = (eid, *raw)
+    else:
+        roster = _glass_music_members(hass, eid)
+        if not roster:
+            return None
+        members = tuple(roster)
+    registry = er.async_get(hass)
+    for member in members:
+        ent = registry.async_get(member)
+        if not ent or ent.platform != "music_assistant" or ent.config_entry_id != entry_id or ent.disabled_by:
+            return None
+    target = members[0]
+    if not _glass_music_supports(hass.states.get(target), 512):
+        return None
+    return target, members
+
+
+def _glass_catalog_item(raw: Any, expected_kind: str) -> dict[str, str] | None:
+    if not isinstance(raw, dict):
+        return None
+    kind, uri, name = raw.get("media_type"), raw.get("uri"), raw.get("name")
+    if (not isinstance(kind, str) or kind not in _GLASS_CATALOG_TYPES or kind != expected_kind
+            or not isinstance(uri, str) or len(uri) > 512
+            or not _GLASS_CATALOG_URI.fullmatch(uri) or f"://{kind}/" not in uri
+            or not isinstance(name, str) or not name.strip()):
+        return None
+    artists = raw.get("artists")
+    artist = ", ".join(a["name"][:90] for a in artists[:3]
+                       if isinstance(a, dict) and isinstance(a.get("name"), str)) if isinstance(artists, list) else ""
+    return {"uri": uri, "kind": kind, "name": name[:160], "artist": artist[:160]}
+
+
+class GlanceMusicCatalogView(HomeAssistantView):
+    """Search private catalog metadata and play only a server-issued choice."""
+
+    url = f"{API_PREFIX}/glance/music_catalog"
+    name = f"{DOMAIN}:glance_music_catalog"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        pairing, err = _require_glasses_pairing(self, request, hass)
+        if err is not None:
+            return err
+        assert pairing is not None
+        token_hash = pairing.get("token_hash")
+        if not isinstance(token_hash, str) or not token_hash:
+            return self.json_message("invalid token", status_code=401)
+        if not _csrf_guard(request):
+            return self.json_message("cross-origin request", status_code=403)
+        rates = hass.data[DOMAIN].setdefault("glass_catalog_rates", {})
+        if not _sliding_window_allow(rates, token_hash, 15):
+            return self.json_message("Too many catalog requests; try again shortly", status_code=429)
+        raw = await _read_body_capped(request, max_bytes=1024)
+        if raw is None:
+            return self.json_message("body too large", status_code=413)
+        try:
+            body = json.loads(raw)
+        except (ValueError, UnicodeError):
+            return self.json_message("invalid json", status_code=400)
+        if not isinstance(body, dict):
+            return self.json_message("invalid fields", status_code=400)
+        op, room = body.get("op"), body.get("room")
+        if not isinstance(room, str) or room not in _GLASS_MUSIC_ROOMS or op not in ("search", "library", "select"):
+            return self.json_message("invalid catalog operation", status_code=400)
+        try:
+            entry = _glass_catalog_entry(hass)
+        except ValueError:
+            return self.json_message("Music Assistant is not connected", status_code=503)
+        tickets = hass.data[DOMAIN].setdefault("glass_catalog_tickets", {})
+        now = time.monotonic()
+        for key in list(tickets):
+            if tickets[key]["expires"] <= now:
+                del tickets[key]
+        if op == "select":
+            if set(body) != {"op", "room", "ticket", "enqueue"}:
+                return self.json_message("invalid selection fields", status_code=400)
+            ticket, enqueue = body.get("ticket"), body.get("enqueue")
+            if not isinstance(ticket, str) or len(ticket) > 64 or enqueue not in ("play", "add"):
+                return self.json_message("invalid selection", status_code=400)
+            lock = hass.data[DOMAIN].setdefault("glass_music_lock", asyncio.Lock())
+            async with lock:
+                _, err = _require_glasses_pairing(self, request, hass)
+                if err is not None:
+                    return err
+                if time.monotonic() < hass.data[DOMAIN].get("glass_music_group_until", 0):
+                    return self.json_message("Room connection updating", status_code=409)
+                item = tickets.get(ticket)
+                if (not item or item["expires"] <= time.monotonic() or item["pairing"] != token_hash
+                        or item["room"] != room or item["entry"] != entry):
+                    return self.json_message("Selection expired; search again", status_code=409)
+                target = _glass_catalog_target(hass, room, entry)
+                if target is None or target != item["target"]:
+                    return self.json_message("Room or group changed; search again after choosing your output", status_code=409)
+                if enqueue == "add" and hass.states.get(target[0]).state not in ("playing", "paused"):
+                    return self.json_message("Start playback before adding to the queue", status_code=409)
+                # Consume before service execution: a lost response must not
+                # replay an action or append the same selection twice.
+                del tickets[ticket]
+                try:
+                    await hass.services.async_call(
+                        "music_assistant", "play_media",
+                        {"media_id": item["uri"], "media_type": item["kind"], "enqueue": enqueue},
+                        target={"entity_id": target[0]}, blocking=True,
+                    )
+                except Exception:  # noqa: BLE001
+                    return self.json_message("Playback not confirmed; check the room and search again", status_code=503)
+            return self.json({"ok": True})
+        kind = body.get("kind")
+        if not isinstance(kind, str) or kind not in _GLASS_CATALOG_TYPES:
+            return self.json_message("invalid media type", status_code=400)
+        if op == "search":
+            query = body.get("q")
+            if (set(body) != {"op", "room", "kind", "q"} or not isinstance(query, str)
+                    or not 2 <= len(query.strip()) <= 100
+                    or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in query)):
+                return self.json_message("Enter 2–100 characters", status_code=400)
+            service, data, key = "search", {"config_entry_id": entry, "name": query.strip(),
+                                            "media_type": [kind], "limit": _GLASS_CATALOG_PAGE}, kind + "s"
+        else:
+            offset = body.get("offset")
+            if (set(body) != {"op", "room", "kind", "offset"} or kind != "playlist"
+                    or type(offset) is not int or not 0 <= offset <= 20000):
+                return self.json_message("invalid playlist request", status_code=400)
+            service, data, key = "get_library", {"config_entry_id": entry, "media_type": "playlist",
+                                                 "limit": _GLASS_CATALOG_PAGE, "offset": offset}, "items"
+        try:
+            result = await hass.services.async_call("music_assistant", service, data, blocking=True, return_response=True)
+            rows = result.get(key, [])
+            if not isinstance(rows, list):
+                raise ValueError("invalid result")
+        except Exception:  # noqa: BLE001
+            return self.json_message("Music Assistant catalog unavailable", status_code=503)
+        _, err = _require_glasses_pairing(self, request, hass)
+        if err is not None:
+            return err
+        target = _glass_catalog_target(hass, room, entry)
+        output = []
+        for row in rows[:_GLASS_CATALOG_PAGE]:
+            item = _glass_catalog_item(row, kind)
+            if not item:
+                continue
+            while len(tickets) >= _GLASS_CATALOG_MAX_TICKETS:
+                tickets.pop(next(iter(tickets)))
+            ticket = secrets.token_urlsafe(24)
+            tickets[ticket] = {"uri": item["uri"], "kind": item["kind"], "room": room, "entry": entry,
+                               "pairing": token_hash, "target": target, "expires": time.monotonic() + _GLASS_CATALOG_TTL}
+            output.append({"ticket": ticket, "kind": item["kind"], "name": item["name"], "artist": item["artist"]})
+        return self.json({"items": output, "more": op == "library" and len(rows) == _GLASS_CATALOG_PAGE,
+                          "playable": target is not None})
+
+
 class GlanceVectorNoteView(HomeAssistantView):
     """Submit an observation to the fixed local VECTOR engineering backlog.
 
@@ -1813,6 +1996,7 @@ ALL_VIEWS: list[type[HomeAssistantView]] = [
     GlanceCameraSnapshotView,
     GlanceCallServiceView,
     GlanceMusicActionView,
+    GlanceMusicCatalogView,
     GlanceVectorNoteView,
     GlanceWebSocketView,
 ]

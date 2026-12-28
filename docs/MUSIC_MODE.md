@@ -1,4 +1,4 @@
-# Stitchell Music on Glass (0.13.20)
+# Stitchell Music on Glass (0.13.21)
 
 Open **Music** on Home, Living Room, Kitchen or Master Bedroom. The wearable
 player observes the same fixed Music Assistant endpoints as the existing
@@ -22,9 +22,20 @@ of those interfaces.
   HA player state and features, and uses generic media_player services.
   Existing pairing and VECTOR note behavior are unchanged.
 
-This release does not add catalog search, playlist browsing or queue transfer;
-those can follow once physical transport and compatibility have been tested.
+**Search** opens a foreground catalog with the wearable's ordinary text
+composer (including device dictation where supported). Search tracks or
+playlists, or choose **My playlists** for the existing Music Assistant library.
+Four results appear per page; library requests are paged. Search and browsing
+never start playback. Selecting a result opens an explicit confirmation with
+the fixed output room; choose Play now or Add to queue (the latter requires an
+active or paused queue). Select an online Music Assistant room instead of the
+raw Spotify player to play from the catalog. The catalog returns sanitized
+metadata and short-lived, single-use pairing/room-bound selection tickets,
+not raw playable URLs. Room membership is verified again before selection.
+No new Spotify login, external generator, or TV app changes are required.
+Queue transfer remains outside this release.
 
-Checks: `node tests/test_music_hud.cjs`, `python tests/music_contract.py`,
+Checks: `node tests/test_catalog_hud.cjs`, `python tests/catalog_contract.py`,
+`node tests/test_music_hud.cjs`, `python tests/music_contract.py`,
 `node tests/test_vector_hud.cjs`, `python tests/vector_note_contract.py`.
 These are local isolated tests, not physical speaker or Neural Band validation.

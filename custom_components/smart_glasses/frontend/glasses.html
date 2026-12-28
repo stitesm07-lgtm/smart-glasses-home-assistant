@@ -359,6 +359,27 @@
     .music-controls .cell[data-primary="true"] .name,.music-controls .cell[data-primary="true"] .value {color:#fff2cf;}
     .music-intro {color:#d5bb83;font-size:17px;line-height:1.3;padding:3px;}
     .music-rooms .cell {min-height:72px;}
+    /* Foreground wearable catalog. The existing Meta text composer provides dictation. */
+    #music-catalog-panel {position:fixed;inset:0;z-index:1001;width:600px;height:600px;background:#000;color:var(--fg);padding:18px 24px;display:flex;flex-direction:column;gap:9px;}
+    #music-catalog-panel header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #94733a;padding-bottom:8px;gap:12px;}
+    #music-catalog-panel h1 {font-size:25px;color:#f5d37c;}
+    #music-catalog-panel .catalog-room {color:#dfc78b;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #music-catalog-panel input,#music-catalog-panel button {font:18px/1.2 system-ui,sans-serif;color:#f4e0ab;background:#19140b;border:1px solid #92713b;border-radius:8px;min-height:40px;padding:8px 10px;}
+    #music-catalog-panel input {width:100%;font-size:20px;min-height:48px;}
+    #music-catalog-panel button:focus,#music-catalog-panel input:focus {outline:3px solid #fff2be;outline-offset:1px;background:#453216;}
+    #music-catalog-panel button[disabled] {opacity:.4;}
+    #music-catalog-panel .catalog-modes,#music-catalog-panel .catalog-nav,#music-catalog-panel .catalog-choice-actions {display:flex;gap:8px;align-items:center;}
+    #music-catalog-panel .catalog-modes button,#music-catalog-panel .catalog-nav button,#music-catalog-panel .catalog-choice-actions button {flex:1;}
+    #music-catalog-panel button[data-active="true"] {border-color:#e7c16c;background:#493411;}
+    #music-catalog-panel .catalog-results {display:flex;flex-direction:column;gap:7px;flex:1;min-height:0;overflow:auto;}
+    #music-catalog-panel .catalog-result {display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:53px;padding:7px 12px;}
+    #music-catalog-panel .catalog-result strong {display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:19px;}
+    #music-catalog-panel .catalog-result small {display:block;width:100%;font-size:14px;color:#c5ab74;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #music-catalog-panel .catalog-status {font-size:16px;color:#c5ab74;min-height:20px;max-height:40px;overflow:hidden;}
+    #music-catalog-panel .catalog-choice {flex:1;padding:18px;border:1px solid #92713b;border-radius:12px;display:flex;flex-direction:column;justify-content:center;gap:15px;background:#100e09;}
+    #music-catalog-panel .catalog-choice strong {font-size:25px;overflow-wrap:anywhere;}
+    #music-catalog-panel .catalog-choice span {color:#c3aa78;font-size:18px;overflow-wrap:anywhere;}
+    #music-catalog-panel .catalog-choice .catalog-play {background:#806021;color:#fff4d4;}
     /* VECTOR is a foreground-only overlay; regular room navigation stays intact. */
     #vector-panel {position:fixed; inset:0; z-index:1000; width:600px; height:600px; background:#000; color:var(--fg); padding:18px 28px; display:flex; flex-direction:column; gap:8px;}
     #vector-panel header {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #94733a; padding-bottom:9px;}
@@ -418,6 +439,36 @@
     <div class="vector-privacy">Wake test: local, 90 sec. Meta voice shares requested lighting status with Meta; notes sync to the private engineering backlog. No device commands. All voice off on exit.</div>
   </section>
 
+  <section id="music-catalog-panel" hidden aria-label="Stitchell Music catalog">
+    <header><h1>Music Search</h1><button id="catalog-close" type="button">Back</button></header>
+    <div id="catalog-room" class="catalog-room"></div>
+    <div id="catalog-query-area">
+      <input id="catalog-query" type="text" maxlength="100" autocomplete="off" aria-label="Search music" placeholder="Select to dictate or type">
+      <div class="catalog-modes" style="margin-top:9px;">
+        <button id="catalog-tracks" type="button" data-active="true">Tracks</button>
+        <button id="catalog-playlists" type="button">Playlists</button>
+        <button id="catalog-library" type="button">My playlists</button>
+        <button id="catalog-search" type="button">Search</button>
+      </div>
+    </div>
+    <div id="catalog-results" class="catalog-results"></div>
+    <div id="catalog-nav" class="catalog-nav">
+      <button id="catalog-prev" type="button">Previous</button>
+      <span id="catalog-page" aria-live="polite"></span>
+      <button id="catalog-next" type="button">Next</button>
+    </div>
+    <div id="catalog-choice" class="catalog-choice" hidden>
+      <strong id="catalog-choice-name"></strong>
+      <span id="catalog-choice-artist"></span>
+      <span id="catalog-choice-room"></span>
+      <div class="catalog-choice-actions">
+        <button id="catalog-cancel" type="button">Results</button>
+        <button id="catalog-queue" type="button">Add to queue</button>
+        <button id="catalog-play" type="button" class="catalog-play">Play now</button>
+      </div>
+    </div>
+    <div id="catalog-status" class="catalog-status" aria-live="polite"></div>
+  </section>
   <div id="status"></div>
 
   <script>
@@ -611,8 +662,8 @@
         {...NAV("Rooms","music-rooms"),icon:"speaker",sub:"Select output"},
         musicCmd("Volume +","plus","volume-up",r,!volume),
         {...NAV("Back","back"),icon:"back"},
+        {type:"music-catalog",name:"Search",icon:"music",sub:"Tracks & playlists"},
         {...NAV("Link rooms","music-link"),icon:"plus",disabled:!leader||leader.id!==r.id||MUSIC_AGGREGATES.has(r.key)||!musicHas(st,524288)},
-        {...NAV("Home","home"),icon:"house"},
       ];
     }
     async function sendMusicAction(item){
@@ -1031,6 +1082,7 @@
     }
 
     function tokenInvalid() {
+      closeMusicCatalog(true);
       closeVector();
       // Drop credentials and re-pair.
       localStorage.removeItem(LS_TOKEN_KEY);
@@ -1461,6 +1513,7 @@
 
     function fireItem(item, cellIdx) {
       if(item.disabled){clearArmed();setStatus("Not available for this music room");return;}
+      if(item.type==="music-catalog"){clearArmed();openMusicCatalog();return;}
       if(item.type==="music-pick"){musicSelected=item.room;clearArmed();openDetail("music");return;}
       if (item.type === "nav") { clearArmed(); openDetail(item.page); return; }
       if(item.homePower){
@@ -1558,6 +1611,135 @@
       renderGrid();
       fireItem(item, idx);
     });
+
+    // ----- Foreground music catalog ---------------------------------------
+    const catalogEl=id=>document.getElementById("catalog-"+id);
+    const catalogPanel=document.getElementById("music-catalog-panel");
+    const CATALOG_ROWS=4;
+    let catalogRoom=null,catalogKind="track",catalogMode="search",catalogRows=[],catalogPage=0,catalogOffset=0,catalogMore=false,catalogPlayable=false,catalogSelection=null,catalogBusy=false,catalogPlaying=false,catalogEpoch=0,catalogRequest=null;
+    const catalogStatus=t=>{catalogEl("status").textContent=t;};
+    function catalogControls(){
+      return Array.from(catalogPanel.querySelectorAll("button,input")).filter(b=>!b.disabled&&!b.closest("[hidden]"));
+    }
+    function catalogButton(id,fn){catalogEl(id).addEventListener("click",fn);}
+    function renderCatalog(){
+      const choose=!!catalogSelection;
+      catalogEl("query-area").hidden=choose;
+      catalogEl("results").hidden=choose;
+      catalogEl("nav").hidden=choose;
+      catalogEl("choice").hidden=!choose;
+      catalogEl("tracks").dataset.active=String(catalogMode==="search"&&catalogKind==="track");
+      catalogEl("playlists").dataset.active=String(catalogMode==="search"&&catalogKind==="playlist");
+      catalogEl("library").dataset.active=String(catalogMode==="library");
+      for(const id of ["tracks","playlists","library","query","search"])catalogEl(id).disabled=catalogBusy;
+      catalogEl("close").disabled=catalogPlaying;
+      if(choose){
+        catalogEl("choice-name").textContent=catalogSelection.name;
+        catalogEl("choice-artist").textContent=catalogSelection.artist|| (catalogSelection.kind==="playlist"?"Playlist":"Track");
+        const room=musicRoom(catalogRoom),leader=musicLeader(room),p=musicState(leader);
+        catalogEl("choice-room").textContent="Output: "+(room?.name||"Unavailable")+(leader&&leader.id!==room.id?" · linked to "+leader.name:"");
+        catalogEl("play").disabled=catalogBusy||!catalogPlayable;
+        catalogEl("queue").disabled=catalogBusy||!catalogPlayable||!["playing","paused"].includes(p?.state);
+        catalogEl("cancel").disabled=catalogPlaying;
+        return;
+      }
+      const list=catalogEl("results");list.replaceChildren();
+      const pages=Math.max(1,Math.ceil(catalogRows.length/CATALOG_ROWS));
+      catalogPage=Math.min(catalogPage,pages-1);
+      for(const item of catalogRows.slice(catalogPage*CATALOG_ROWS,(catalogPage+1)*CATALOG_ROWS)){
+        const button=document.createElement("button");button.type="button";button.className="catalog-result";button.disabled=catalogBusy;
+        const name=document.createElement("strong");name.textContent=item.name;
+        const artist=document.createElement("small");artist.textContent=item.artist||(item.kind==="playlist"?"Playlist":"Track");
+        button.append(name,artist);
+        button.addEventListener("click",()=>{catalogSelection=item;renderCatalog();catalogEl("cancel").focus();catalogStatus(catalogPlayable?"Confirm playback or add to queue.":"Choose an online Music Assistant room first.");});
+        list.append(button);
+      }
+      catalogEl("page").textContent=catalogRows.length?((catalogOffset/CATALOG_ROWS)+catalogPage+1)+(catalogMore?"+":" / "+((catalogOffset/CATALOG_ROWS)+pages)):"—";
+      catalogEl("prev").disabled=catalogBusy||(!catalogPage&&!catalogOffset);
+      catalogEl("next").disabled=catalogBusy||(catalogPage>=pages-1&&!catalogMore);
+    }
+    function openMusicCatalog(){
+      if(!catalogPanel.hidden)return;
+      catalogRoom=musicCurrent()?.key||"spotify"; // freeze selected output across search and confirmation
+      catalogKind="track";catalogMode="search";catalogRows=[];catalogPage=0;catalogOffset=0;catalogMore=false;catalogPlayable=false;catalogSelection=null;
+      catalogBusy=false;catalogPlaying=false;catalogEpoch++;
+      catalogEl("room").textContent="Output: "+musicRoom(catalogRoom)?.name;
+      catalogEl("query").value="";
+      catalogPanel.hidden=false;document.getElementById("app").inert=true;
+      catalogStatus("Search tracks or open your saved playlists.");
+      renderCatalog();catalogEl("query").focus();
+    }
+    function closeMusicCatalog(force=false){
+      if(catalogPanel.hidden||(catalogPlaying&&force!==true))return;
+      catalogEpoch++;catalogRequest?.abort();catalogRequest=null;catalogBusy=false;catalogPlaying=false;
+      catalogRows=[];catalogSelection=null;catalogPanel.hidden=true;
+      document.getElementById("app").inert=false;
+      catalogEl("query").blur();renderGrid();
+    }
+    async function catalogLookup(mode,kind,offset=0){
+      if(catalogBusy)return;
+      const q=catalogEl("query").value.trim();
+      if(mode==="search"&&q.length<2){catalogStatus("Enter at least two characters.");catalogEl("query").focus();return;}
+      catalogMode=mode;catalogKind=kind;catalogOffset=offset;catalogPage=0;catalogRows=[];catalogMore=false;catalogPlayable=false;catalogSelection=null;
+      catalogBusy=true;const epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
+      renderCatalog();catalogStatus(mode==="library"?"Loading your playlists…":"Searching Music Assistant…");
+      const body=mode==="library"?{op:"library",room:catalogRoom,kind:"playlist",offset}:{op:"search",room:catalogRoom,kind,q};
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      try{
+        const res=await fetch("/api/smart_glasses/glance/music_catalog",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:controller.signal});
+        const data=await res.json();
+        if(catalogPanel.hidden||epoch!==catalogEpoch)return;
+        if(res.status===401){closeMusicCatalog();tokenInvalid();return;}
+        if(!res.ok){catalogStatus(typeof data.message==="string"?data.message:"Catalog unavailable");return;}
+        catalogRows=Array.isArray(data.items)?data.items.filter(x=>x&&typeof x.ticket==="string"&&typeof x.name==="string").slice(0,20):[];
+        catalogMore=data.more===true;catalogPlayable=data.playable===true;
+        catalogStatus(catalogRows.length?(catalogPlayable?"Select a result. Playback requires confirmation.":"Browsing only. Back → Rooms to select an online output."):"No results. Try another search.");
+      }catch{if(!catalogPanel.hidden&&epoch===catalogEpoch)catalogStatus("Catalog connection failed. Try again.");}
+      finally{clearTimeout(timeout);if(epoch===catalogEpoch){catalogBusy=false;catalogRequest=null;renderCatalog();catalogEl("results").querySelector("button")?.focus();}}
+    }
+    async function catalogSelect(enqueue){
+      if(catalogBusy||!catalogSelection||!catalogPlayable||catalogPanel.hidden)return;
+      catalogBusy=true;catalogPlaying=true;renderCatalog();catalogStatus(enqueue==="add"?"Adding to queue…":"Requesting playback…");
+      const choice=catalogSelection,epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
+      const timeout=setTimeout(()=>controller.abort(),20000);
+      try{
+        const res=await fetch("/api/smart_glasses/glance/music_catalog",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({op:"select",room:catalogRoom,ticket:choice.ticket,enqueue}),cache:"no-store",signal:controller.signal});
+        const data=await res.json();
+        if(epoch!==catalogEpoch||catalogPanel.hidden)return;
+        if(res.status===401){tokenInvalid();return;}
+        if(!res.ok){catalogStatus(typeof data.message==="string"?data.message:"Playback not confirmed");catalogPlayable=false;return;}
+        catalogRows=catalogRows.filter(x=>x.ticket!==choice.ticket);catalogSelection=null;
+        catalogStatus(enqueue==="add"?"Added to selected room queue.":"Playback requested for "+musicRoom(catalogRoom).name+".");
+        try{states=await fetchStates();}catch{}
+      }catch{if(epoch===catalogEpoch&&!catalogPanel.hidden){catalogPlayable=false;catalogStatus("Connection interrupted. Check playback before searching again.");}}
+      finally{clearTimeout(timeout);if(epoch===catalogEpoch){catalogBusy=false;catalogPlaying=false;catalogRequest=null;renderCatalog();}}
+    }
+    catalogButton("close",()=>closeMusicCatalog());
+    catalogButton("tracks",()=>{catalogKind="track";catalogMode="search";if(catalogEl("query").value.trim().length>=2)catalogLookup("search","track");else{catalogRows=[];catalogMore=false;catalogPage=0;catalogOffset=0;renderCatalog();catalogEl("query").focus();}});
+    catalogButton("playlists",()=>{catalogKind="playlist";catalogMode="search";if(catalogEl("query").value.trim().length>=2)catalogLookup("search","playlist");else{catalogRows=[];catalogMore=false;catalogPage=0;catalogOffset=0;renderCatalog();catalogEl("query").focus();}});
+    catalogButton("library",()=>catalogLookup("library","playlist"));
+    catalogButton("search",()=>catalogLookup("search",catalogKind));
+    catalogButton("prev",()=>{if(catalogPage>0){catalogPage--;renderCatalog();}else if(catalogOffset>=20)catalogLookup("library","playlist",catalogOffset-20);});
+    catalogButton("next",()=>{if((catalogPage+1)*CATALOG_ROWS<catalogRows.length){catalogPage++;renderCatalog();}else if(catalogMore)catalogLookup("library","playlist",catalogOffset+20);});
+    catalogButton("cancel",()=>{catalogSelection=null;renderCatalog();catalogStatus("Select another result.");catalogEl("results").querySelector("button")?.focus();});
+    catalogButton("play",()=>catalogSelect("play"));
+    catalogButton("queue",()=>catalogSelect("add"));
+    document.addEventListener("keydown",event=>{
+      if(catalogPanel.hidden)return;
+      event.stopImmediatePropagation();
+      if(event.key==="Escape"){event.preventDefault();if(catalogSelection&&!catalogPlaying)catalogEl("cancel").click();else closeMusicCatalog();return;}
+      if(document.activeElement===catalogEl("query")){
+        if(event.key==="Enter"&&!event.isComposing){event.preventDefault();catalogLookup("search",catalogKind);}
+        if(event.key==="ArrowDown"&&!event.isComposing){event.preventDefault();catalogEl("tracks").focus();}
+        return;
+      }
+      const buttons=catalogControls(),idx=buttons.indexOf(document.activeElement);
+      if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)){
+        event.preventDefault();const step=["ArrowLeft","ArrowUp"].includes(event.key)?-1:1;
+        buttons[Math.max(0,Math.min(buttons.length-1,idx+step))]?.focus();
+      }else if(event.key==="Enter"&&document.activeElement?.tagName==="BUTTON"){event.preventDefault();document.activeElement.click();}
+    },true);
+    window.addEventListener("pagehide",()=>{catalogEpoch++;catalogRequest?.abort();});
 
     // ----- VECTOR: foreground, explicitly armed, read-only pilot ---------
     const vectorPanel = document.getElementById("vector-panel");
@@ -2189,7 +2371,7 @@
       touchStartY = e.changedTouches[0].screenY;
     });
     document.addEventListener("touchend", (e) => {
-      if (!vectorPanel.hidden) return;
+      if (!vectorPanel.hidden||!catalogPanel.hidden) return;
       if (!e.changedTouches.length || cards.length === 0) return;
       const dx = e.changedTouches[0].screenX - touchStartX;
       const dy = e.changedTouches[0].screenY - touchStartY;
