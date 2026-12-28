@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Stitchell Glass",
+  "description": "Stitchell Home wearable dashboard",
+  "appearance": {
+    "theme_color": "#E5BC56",
+    "icon": {
+      "src": "/smart_glasses_static/stitchell-glass-meta-icon.svg"
+    }
+  }
+}

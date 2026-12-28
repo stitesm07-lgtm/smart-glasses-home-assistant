@@ -156,6 +156,16 @@ Skip this if Developer Mode is already on.
 
 The app appears immediately at the bottom of your Meta Ray-Ban Display app grid.
 
+**Launcher icon (v0.13.22+):** Stitchell Glass serves Meta's version 1
+`.well-known/meta-wearables-manifest.json` at the origin and app path,
+with a monochrome glasses symbol and gold theme color. This is distinct
+from the Android home-screen icon. A branded PNG favicon is also supplied
+for older icon readers. If the app still shows a generic chain-link icon,
+try closing/reopening Meta AI and refreshing the app list. Reconnect the
+same web app URL only if necessary; reconnecting may require pairing the
+glasses again. Do not remove the existing working entry until ready to
+re-pair. The metadata contains no account, token, entity, or device data.
+
 ### 3. Pair the glasses to HA (one-time per glasses)
 
 1. Launch the app on the glasses. You'll see a **6-character pairing code**

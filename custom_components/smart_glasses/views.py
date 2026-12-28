@@ -7,6 +7,9 @@ Three audiences, three auth modes:
    paths call Home Assistant services:
    - ``GET  /smart-glasses-app``                          — fetch the HTML
    - ``GET  /smart_glasses_static/favicon-192x192.png``
+   - ``GET  /.well-known/meta-wearables-manifest.json`` — public launcher metadata
+   - ``GET  /smart_glasses_static/stitchell-glass-meta-icon.svg``
+   - ``GET  /smart_glasses_static/stitchell-glass-icon-192.png``
    - ``GET  /api/smart_glasses/panel.js``
    - ``POST /api/smart_glasses/pair/start``               — request a code
    - ``GET  /api/smart_glasses/pair/{session_id}/token``  — poll for approval
@@ -62,6 +65,7 @@ from .const import (
     CALL_SERVICE_PER_TOKEN_PER_MIN,
     DOMAIN,
     FAVICON_PATH,
+    FRONTEND_DIR,
     GLASSES_APP_URL,
     GLASSES_HTML_PATH,
     GLASSES_TOKEN_MIN_LENGTH,
@@ -378,6 +382,49 @@ class StitchellIconView(HomeAssistantView):
             text=icon.read_text(encoding="utf-8"),
             content_type="image/svg+xml",
             headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+
+class MetaWearablesManifestView(HomeAssistantView):
+    """Public Meta-specific launcher identity; never includes pairing data."""
+
+    url = "/.well-known/meta-wearables-manifest.json"
+    extra_urls = [f"{GLASSES_APP_URL}/.well-known/meta-wearables-manifest.json"]
+    name = f"{DOMAIN}:meta_manifest"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(
+            FRONTEND_DIR / "meta-wearables-manifest.json",
+            headers={"content-type": "application/json", "cache-control": "no-store"},
+        )
+
+
+class MetaWearablesIconView(HomeAssistantView):
+    """Transparent monochrome glyph; Meta applies the manifest's theme color."""
+
+    url = "/smart_glasses_static/stitchell-glass-meta-icon.svg"
+    name = f"{DOMAIN}:meta_icon"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(
+            FRONTEND_DIR / "stitchell-glass-meta-icon.svg",
+            headers={"content-type": "image/svg+xml", "cache-control": "no-cache"},
+        )
+
+
+class StitchellPngIconView(HomeAssistantView):
+    """Branded PNG fallback for older icon readers."""
+
+    url = "/smart_glasses_static/stitchell-glass-icon-192.png"
+    name = f"{DOMAIN}:stitchell_png_icon"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(
+            FRONTEND_DIR / "stitchell-glass-icon-192.png",
+            headers={"content-type": "image/png", "cache-control": "no-cache"},
         )
 
 
@@ -1980,6 +2027,9 @@ ALL_VIEWS: list[type[HomeAssistantView]] = [
     GlassesAppView,
     FaviconView,
     StitchellIconView,
+    MetaWearablesManifestView,
+    MetaWearablesIconView,
+    StitchellPngIconView,
     PanelJsView,
     PairStartView,
     PairTokenView,
