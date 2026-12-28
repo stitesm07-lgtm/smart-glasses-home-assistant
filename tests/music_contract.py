@@ -1,5 +1,6 @@
 """Dependency-free test of the actual fixed music roster and action planner."""
 import ast
+from enum import IntFlag
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,7 +21,24 @@ rooms=env["_GLASS_MUSIC_ROOMS"]
 plan=env["_glass_music_plan"]
 state_map={}
 hass=SimpleNamespace(states=SimpleNamespace(get=state_map.get))
-features=524288|16384|32|16|4|1
+class MediaPlayerEntityFeature(IntFlag):
+    PAUSE=1
+    VOLUME_SET=4
+    PREVIOUS_TRACK=16
+    NEXT_TRACK=32
+    PLAY_MEDIA=512
+    PLAY=16384
+    GROUPING=524288
+
+features=(MediaPlayerEntityFeature.PAUSE|MediaPlayerEntityFeature.VOLUME_SET
+          |MediaPlayerEntityFeature.PREVIOUS_TRACK|MediaPlayerEntityFeature.NEXT_TRACK
+          |MediaPlayerEntityFeature.PLAY_MEDIA|MediaPlayerEntityFeature.PLAY
+          |MediaPlayerEntityFeature.GROUPING)
+# Test actual HA-style IntFlag values and ordinary JSON integer values.
+assert env["_glass_music_supports"](SimpleNamespace(attributes={"supported_features":features}), 4)
+assert env["_glass_music_supports"](SimpleNamespace(attributes={"supported_features":int(features)}), 4)
+for invalid in (True, False, None, "524288", 4.0):
+    assert not env["_glass_music_supports"](SimpleNamespace(attributes={"supported_features":invalid}), 4)
 def state(key,status,group=None,leader=None,level=.30,feat=features,source="Music Assistant Queue"):
     eid=rooms[key]
     state_map[eid]=SimpleNamespace(entity_id=eid,state=status,attributes={"supported_features":feat,
@@ -37,6 +55,7 @@ assert plan(hass,"living","pause")==("media_pause",rooms["living"],{})
 assert plan(hass,"living","link","kitchen")==("join",rooms["living"],{"group_members":[rooms["kitchen"]]})
 blocked("living","link","karson")
 state("living","idle")
+assert plan(hass,"living","play")==("media_play",rooms["living"],{})
 assert plan(hass,"living","link","kitchen")==("join",rooms["living"],{"group_members":[rooms["kitchen"]]})
 state("living","paused")
 assert plan(hass,"living","link","kitchen")[0]=="join"

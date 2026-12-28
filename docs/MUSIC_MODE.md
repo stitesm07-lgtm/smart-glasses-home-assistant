@@ -1,4 +1,4 @@
-# Stitchell Music on Glass (0.13.24)
+# Stitchell Music on Glass (0.13.25)
 
 Open **Music** on Home, Living Room, Kitchen or Master Bedroom. The wearable
 player observes the same fixed Music Assistant endpoints as the existing
@@ -17,7 +17,7 @@ of those interfaces.
 - **Link rooms** links an idle online compatible room to an idle, ready, playing, or paused group leader
   or disconnects an existing follower. Confirm by tapping again. Select the leader or a verified follower; connection status is checked against the actual group roster. The two LG TV outputs can explicitly open Stitchell Music, or wake the selected TV and open it, before linking. These actions require confirmation and wait for the music output to report ready. No TV power toggle, arbitrary target, queue replacement or compatibility fallback is automatically invoked. Busy/unknown groups fail closed.
 - The fixed paired-glasses route accepts only room/action keys, checks fresh
-  HA player state and features, and uses generic media_player services.
+  HA player state and features (including native IntFlag capability values), and uses generic media_player services.
   Existing pairing and VECTOR note behavior are unchanged.
 
 **Search** opens a foreground catalog with the wearable's ordinary text

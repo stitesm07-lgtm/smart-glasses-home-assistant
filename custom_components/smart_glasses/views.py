@@ -58,8 +58,8 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.camera import async_get_image
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     API_PREFIX,
@@ -1205,7 +1205,10 @@ def _glass_music_available(state: Any) -> bool:
 
 def _glass_music_supports(state: Any, flag: int) -> bool:
     feat = state.attributes.get("supported_features", 0) if state else 0
-    return type(feat) is int and bool(feat & flag)
+    # HA's in-memory media player states use MediaPlayerEntityFeature
+    # (an IntFlag/int subclass). JSON turns it into an ordinary integer,
+    # but the server reads the original enum. Exclude bool/non-integers.
+    return isinstance(feat, int) and not isinstance(feat, bool) and bool(feat & flag)
 
 
 def _glass_music_members(hass: HomeAssistant, eid: str) -> list[str] | None:

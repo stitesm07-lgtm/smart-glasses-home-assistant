@@ -1,5 +1,6 @@
 """Isolated production catalog route: fake HA services, registry and requests."""
 import ast
+from enum import IntFlag
 import asyncio
 import json
 import re
@@ -50,8 +51,11 @@ class Services:
         assert kwargs["target"]["entity_id"] in (rooms["kitchen"],rooms["living"])
         assert data["media_id"].startswith("library://")
 
+class MediaPlayerEntityFeature(IntFlag):
+    PLAY_MEDIA=512
+
 def state(key,status,members=None,leader=None):
-    return NS(entity_id=rooms[key],state=status,attributes={"supported_features":512,"group_members":members or [],"group_leader":leader})
+    return NS(entity_id=rooms[key],state=status,attributes={"supported_features":MediaPlayerEntityFeature.PLAY_MEDIA,"group_members":members or [],"group_leader":leader})
 states={rooms["kitchen"]:state("kitchen","playing"),rooms["living"]:state("living","playing")}
 reg={eid:NS(platform="music_assistant",config_entry_id="ma-entry",disabled_by=None) for eid in states}
 hass=NS(data={"smart_glasses":{}},states=NS(get=states.get),registry=NS(async_get=reg.get),
