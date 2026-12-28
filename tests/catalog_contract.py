@@ -78,6 +78,24 @@ async def main():
     assert (await send(select))[0]==200
     assert calls[-1][1]=="play_media" and calls[-1][2]["media_id"]=="library://track/1"
     assert (await send(select))[0]==409
+    # A search while offline stays browse-only. Rebind the same exact item
+    # when the player returns, without starting playback or extending expiry.
+    states[rooms["kitchen"]]=state("kitchen","unavailable")
+    _,offline=await send(base)
+    assert not offline["playable"]
+    old=offline["items"][0]["ticket"]
+    refresh={"op":"refresh","room":"kitchen","ticket":old}
+    assert (await send(refresh,pair="b"))[0]==409
+    assert (await send({**refresh,"room":"living"}))[0]==409
+    assert not (await send(refresh))[1]["playable"]
+    states[rooms["kitchen"]]=state("kitchen","idle")
+    previous=len(calls)
+    code,rebound=await send(refresh)
+    assert code==200 and rebound["playable"] and not rebound["queue"]
+    assert len(calls)==previous
+    assert (await send(refresh))[0]==409
+    assert (await send({**select,"ticket":rebound["ticket"]}))[0]==200
+    states[rooms["kitchen"]]=state("kitchen","playing")
     # A change in group state invalidates an older selection.
     _,response=await send(base);newticket=response["items"][0]["ticket"]
     group=[rooms["living"],rooms["kitchen"]]

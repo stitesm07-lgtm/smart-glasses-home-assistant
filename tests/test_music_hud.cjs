@@ -17,9 +17,13 @@ const put=(key,status,m=[],leader=null)=>states.set(room(key).id,{state:status,a
  await run("sendMusicAction(musicItems()[1])");
  assert.deepEqual(requests,[{room:"living",action:"pause"}]);
  run('musicSelected="bedroom"');
- assert.equal(run("musicItems()[1].disabled"),true);
+ assert.equal(run("musicItems()[1].disabled"),false);
+ assert.equal(run("musicItems()[1].data.action"),"wake-tv");
+ assert.equal(run("musicItems()[1].confirm"),true);
+ states.set("media_player.lg_webos_tv_55qned80uqa",{state:"on",attributes:{}});
+ assert.equal(run("musicItems()[1].data.action"),"open-tv");
  await run("sendMusicAction(musicItems()[1])");
- assert.equal(requests.length,1);
+ assert.deepEqual(requests.at(-1),{room:"bedroom",action:"open-tv"});
  run('musicSelected="living";detailScreen="music-link"');
  const k=run('musicItems().find(x=>x.data?.other==="kitchen")');
  assert.equal(k.disabled,false);assert.equal(k.confirm,true);
@@ -29,7 +33,8 @@ const put=(key,status,m=[],leader=null)=>states.set(room(key).id,{state:status,a
  put("kitchen","playing");
  assert.equal(run('musicItems().find(x=>x.data?.other==="kitchen").disabled'),true,"busy destination blocked");
  put("living","playing");put("kitchen","idle");
- assert.equal(run('musicItems().find(x=>x.data?.other==="bedroom").disabled'),true);
+ assert.equal(run('musicItems().find(x=>x.data?.other==="bedroom").data.action'),"open-link-tv");
+ assert.equal(run('musicItems().find(x=>x.data?.other==="bedroom").confirm'),true);
  const g=[room("living").id,room("kitchen").id];put("living","playing",g,g[0]);put("kitchen","playing",g,g[0]);
  assert.equal(run('musicItems().find(x=>x.data?.other==="kitchen").data.action'),"disconnect");
  run('musicSelected="kitchen";detailScreen="music"');

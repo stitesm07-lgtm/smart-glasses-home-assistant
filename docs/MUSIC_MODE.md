@@ -1,4 +1,4 @@
-# Stitchell Music on Glass (0.13.23)
+# Stitchell Music on Glass (0.13.24)
 
 Open **Music** on Home, Living Room, Kitchen or Master Bedroom. The wearable
 player observes the same fixed Music Assistant endpoints as the existing
@@ -15,9 +15,7 @@ of those interfaces.
   targets only the selected output. The Spotify tile does not issue transport
   commands when Music Assistant owns Spotify playback.
 - **Link rooms** links an idle online compatible room to an idle, ready, playing, or paused group leader
-  or disconnects an existing follower. Confirm by tapping again. Select the leader or a verified follower; connection status is checked against the actual group roster. No TV app
-  launch, wake, arbitrary target, queue replacement or compatibility fallback
-  is automatically invoked. Offline/busy/unknown groups fail closed.
+  or disconnects an existing follower. Confirm by tapping again. Select the leader or a verified follower; connection status is checked against the actual group roster. The two LG TV outputs can explicitly open Stitchell Music, or wake the selected TV and open it, before linking. These actions require confirmation and wait for the music output to report ready. No TV power toggle, arbitrary target, queue replacement or compatibility fallback is automatically invoked. Busy/unknown groups fail closed.
 - The fixed paired-glasses route accepts only room/action keys, checks fresh
   HA player state and features, and uses generic media_player services.
   Existing pairing and VECTOR note behavior are unchanged.
@@ -25,7 +23,7 @@ of those interfaces.
 **Search** opens a foreground catalog with the wearable's ordinary text
 composer (including device dictation where supported). Search tracks or
 playlists, or choose **My playlists** for the existing Music Assistant library.
-Four results appear per page; library requests are paged. The catalog has an **Output** picker and **Link rooms** control. Changing output or explicitly linking/disconnecting rooms refreshes catalog tickets, keeps the search query, and requires a fresh playback confirmation. Offline outputs are labeled; they are selectable for browsing but cannot play until ready. Unsupported native sync targets can be used through the existing Compatibility output if they are members. Search and browsing
+Four results appear per page; library requests are paged. The catalog has an **Output** picker and **Link rooms** control. Changing output or explicitly linking/disconnecting rooms refreshes catalog tickets, keeps the search query, and requires a fresh playback confirmation. Offline outputs are labeled; they cannot play until ready. For the two LG TVs, choose Open TV music or Wake TV & open and confirm. An offline search selection can be refreshed in place when the same output reconnects, using the exact original item. Refresh only grants a new selection ticket; it never starts music. Unsupported native sync targets can be used through the existing Compatibility output if they are members. Search and browsing
 never start playback. Selecting a result opens an explicit confirmation with
 the currently selected output room and group status; choose Play now or Add to queue (the latter requires an
 active or paused queue). Select an online Music Assistant room instead of the
@@ -36,6 +34,6 @@ No new Spotify login, external generator, or TV app changes are required.
 Queue transfer remains outside this release.
 
 Checks: `node tests/test_catalog_hud.cjs`, `python tests/catalog_contract.py`,
-`node tests/test_music_hud.cjs`, `python tests/music_contract.py`,
+`node tests/test_music_hud.cjs`, `python tests/music_contract.py`, `python tests/tv_music_contract.py`,
 `node tests/test_vector_hud.cjs`, `python tests/vector_note_contract.py`.
 These are local isolated tests, not physical speaker or Neural Band validation.

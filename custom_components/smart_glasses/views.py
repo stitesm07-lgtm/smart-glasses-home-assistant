@@ -59,6 +59,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.camera import async_get_image
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr
 
 from .const import (
     API_PREFIX,
@@ -1176,6 +1177,13 @@ _GLASS_MUSIC_ROOMS = {
     "compatibility": "media_player.stitchell_music_compatibility",
     "spotify": "media_player.spotify_matt",
 }
+# Only the two known LG TVs with installed Stitchell Music apps.
+_GLASS_MUSIC_TVS = {
+    "living": "media_player.lg_webos_tv_oled65c1pub_2",
+    "bedroom": "media_player.lg_webos_tv_55qned80uqa",
+}
+_GLASS_MUSIC_TV_SOURCE = "Stitchell Music"
+_GLASS_MUSIC_TV_ACTIONS = frozenset({"open-tv", "wake-tv", "open-link-tv", "wake-link-tv"})
 _GLASS_MUSIC_INDIVIDUALS = frozenset(
     eid for key, eid in _GLASS_MUSIC_ROOMS.items()
     if key not in ("whole-house", "compatibility", "spotify")
@@ -1274,8 +1282,53 @@ def _glass_music_plan(hass: HomeAssistant, room: str, action: str, other: str | 
             or dest_state.state not in _GLASS_MUSIC_IDLE or _glass_music_members(hass, dest) != [dest]):
         raise ValueError("Room is busy, offline, or not independently available")
     # Music Assistant allows temporary sync groups before and during playback.
-    # Only explicit online idle destinations may be linked; no wake or queue transfer.
+    # Only explicit online idle destinations may be linked; a selected TV must be ready first.
     return ("join", eid, {"group_members": members[1:] + [dest]})
+
+
+async def _glass_prepare_music_tv(hass: HomeAssistant, room: str, wake: bool) -> None:
+    """Open only the selected TV app; never toggle power or start playback."""
+    tv = _GLASS_MUSIC_TVS.get(room)
+    if not tv:
+        raise ValueError("No Stitchell Music TV for this room")
+    player = _GLASS_MUSIC_ROOMS[room]
+    live = hass.states.get(tv)
+    if not _glass_music_available(live):
+        if not wake:
+            raise ValueError("TV is off; choose Wake TV & open")
+        ent = er.async_get(hass).async_get(tv)
+        device = dr.async_get(hass).async_get(ent.device_id) if ent and ent.platform == "webostv" and ent.device_id else None
+        macs = []
+        for kind, address in (device.connections if device else []):
+            if kind != "mac" or not isinstance(address, str):
+                continue
+            mac = address.replace(":", "").replace("-", "").lower()
+            if re.fullmatch(r"[0-9a-f]{12}", mac) and mac not in ("0" * 12, "f" * 12):
+                macs.append(":".join(mac[i:i+2] for i in range(0, 12, 2)))
+        if not macs or not hass.services.has_service("wake_on_lan", "send_magic_packet"):
+            raise ValueError("TV wake unavailable; turn it on manually")
+        for mac in sorted(set(macs))[:2]:
+            await hass.services.async_call("wake_on_lan", "send_magic_packet", {"mac": mac}, blocking=True)
+        for _ in range(20):
+            await asyncio.sleep(1)
+            live = hass.states.get(tv)
+            if _glass_music_available(live):
+                break
+        if not _glass_music_available(live):
+            raise ValueError("TV did not reconnect; try again when it is on")
+    if live.attributes.get("source") != _GLASS_MUSIC_TV_SOURCE:
+        sources = live.attributes.get("source_list") or []
+        if not isinstance(sources, (list, tuple)) or _GLASS_MUSIC_TV_SOURCE not in sources:
+            raise ValueError("Stitchell Music is not installed or ready on this TV")
+        await hass.services.async_call("media_player", "select_source", {"source": _GLASS_MUSIC_TV_SOURCE},
+                                       target={"entity_id": tv}, blocking=True)
+    for _ in range(16):
+        live = hass.states.get(tv)
+        if (_glass_music_available(live) and live.attributes.get("source") == _GLASS_MUSIC_TV_SOURCE
+                and _glass_music_available(hass.states.get(player))):
+            return
+        await asyncio.sleep(1)
+    raise ValueError("TV app requested; music output not connected yet")
 
 
 _GLASS_MUSIC_SERVICES = frozenset({"media_play_pause", "media_play", "media_pause", "media_next_track", "media_previous_track", "volume_up", "volume_down", "select_source"})
@@ -1643,9 +1696,9 @@ class GlanceMusicActionView(HomeAssistantView):
         room, action, other = body.get("room"), body.get("action"), body.get("other")
         if (not isinstance(room, str) or room not in _GLASS_MUSIC_ROOMS
                 or not isinstance(action, str) or action not in
-                (*_GLASS_MUSIC_TRANSPORT, *_GLASS_MUSIC_VOLUME, "link", "disconnect")):
+                (*_GLASS_MUSIC_TRANSPORT, *_GLASS_MUSIC_VOLUME, *_GLASS_MUSIC_TV_ACTIONS, "link", "disconnect")):
             return self.json_message("invalid music command", status_code=400)
-        if action in ("link", "disconnect"):
+        if action in ("link", "disconnect", "open-link-tv", "wake-link-tv"):
             if (set(body) != {"room", "action", "other"} or not isinstance(other, str)
                     or other not in _GLASS_MUSIC_ROOMS):
                 return self.json_message("invalid link command", status_code=400)
@@ -1660,9 +1713,30 @@ class GlanceMusicActionView(HomeAssistantView):
             if time.monotonic() < hass.data[DOMAIN].get("glass_music_group_until", 0):
                 return self.json_message("Room connection updating", status_code=409)
             try:
+                if action in _GLASS_MUSIC_TV_ACTIONS:
+                    linking = action in ("open-link-tv", "wake-link-tv")
+                    tv_room = other if linking else room
+                    if linking:
+                        eid = _GLASS_MUSIC_ROOMS[room]
+                        source = hass.states.get(eid)
+                        roster = _glass_music_members(hass, eid)
+                        if (room == other or eid not in _GLASS_MUSIC_INDIVIDUALS or not roster or roster[0] != eid
+                                or source.state not in _GLASS_MUSIC_LINK_SOURCE or not _glass_music_supports(source, 524288)):
+                            raise ValueError("Select a ready group leader before opening another TV")
+                    await _glass_prepare_music_tv(hass, tv_room, action.startswith("wake"))
+                    _, err = _require_glasses_pairing(self, request, hass)
+                    if err is not None:
+                        return err
+                    if not linking:
+                        return self.json({"ok": True})
+                    if _glass_music_members(hass, eid) != roster:
+                        raise ValueError("TV ready; source group changed. Link again.")
+                    action = "link"
                 service, target, data = _glass_music_plan(hass, room, action, other)
             except ValueError as exc:
                 return self.json_message(str(exc), status_code=409)
+            except Exception:  # noqa: BLE001
+                return self.json_message("TV app connection failed; check the TV before retrying", status_code=503)
             try:
                 await hass.services.async_call(
                     "media_player", service, data, target={"entity_id": target}, blocking=True
@@ -1766,7 +1840,7 @@ class GlanceMusicCatalogView(HomeAssistantView):
         if not isinstance(body, dict):
             return self.json_message("invalid fields", status_code=400)
         op, room = body.get("op"), body.get("room")
-        if not isinstance(room, str) or room not in _GLASS_MUSIC_ROOMS or op not in ("search", "library", "select"):
+        if not isinstance(room, str) or room not in _GLASS_MUSIC_ROOMS or op not in ("search", "library", "select", "refresh"):
             return self.json_message("invalid catalog operation", status_code=400)
         try:
             entry = _glass_catalog_entry(hass)
@@ -1777,6 +1851,27 @@ class GlanceMusicCatalogView(HomeAssistantView):
         for key in list(tickets):
             if tickets[key]["expires"] <= now:
                 del tickets[key]
+        if op == "refresh":
+            # Rebind only the exact item the paired user selected. This does
+            # not play music or accept an arbitrary media URI from the client.
+            ticket = body.get("ticket")
+            if set(body) != {"op", "room", "ticket"} or not isinstance(ticket, str) or len(ticket) > 64:
+                return self.json_message("invalid refresh fields", status_code=400)
+            item = tickets.get(ticket)
+            if (not item or item["pairing"] != token_hash or item["room"] != room or item["entry"] != entry):
+                return self.json_message("Selection expired; search again", status_code=409)
+            target = _glass_catalog_target(hass, room, entry)
+            if target is None:
+                return self.json({"playable": False, "queue": False,
+                                  "message": "Choose an online Music Assistant output; Spotify is browse-only."})
+            if time.monotonic() < hass.data[DOMAIN].get("glass_music_group_until", 0):
+                return self.json({"playable": False, "queue": False, "message": "Room connection updating; refresh again."})
+            new_ticket = secrets.token_urlsafe(24)
+            # Keep original expiry (refreshing cannot extend the selection indefinitely).
+            del tickets[ticket]
+            tickets[new_ticket] = {**item, "target": target}
+            return self.json({"ticket": new_ticket, "playable": True,
+                              "queue": hass.states.get(target[0]).state in ("playing", "paused")})
         if op == "select":
             if set(body) != {"op", "room", "ticket", "enqueue"}:
                 return self.json_message("invalid selection fields", status_code=400)
@@ -1852,7 +1947,8 @@ class GlanceMusicCatalogView(HomeAssistantView):
                                "pairing": token_hash, "target": target, "expires": time.monotonic() + _GLASS_CATALOG_TTL}
             output.append({"ticket": ticket, "kind": item["kind"], "name": item["name"], "artist": item["artist"]})
         return self.json({"items": output, "more": op == "library" and len(rows) == _GLASS_CATALOG_PAGE,
-                          "playable": target is not None})
+                          "playable": target is not None,
+                          "queue": bool(target and hass.states.get(target[0]).state in ("playing", "paused"))})
 
 
 class GlanceVectorNoteView(HomeAssistantView):

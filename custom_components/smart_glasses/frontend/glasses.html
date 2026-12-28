@@ -483,6 +483,9 @@
         <button id="catalog-queue" type="button">Add to queue</button>
         <button id="catalog-play" type="button" class="catalog-play">Play now</button>
       </div>
+      <div class="catalog-choice-actions">
+        <button id="catalog-refresh" type="button" hidden>Refresh output</button>
+      </div>
     </div>
     <div id="catalog-status" class="catalog-status" aria-live="polite"></div>
   </section>
@@ -622,6 +625,7 @@
       ["compatibility","Compatibility","media_player.stitchell_music_compatibility","speaker"],
       ["spotify","Spotify","media_player.spotify_matt","music"],
     ].map(([key,name,id,icon])=>({key,name,id,icon}));
+    const MUSIC_TVS={living:"media_player.lg_webos_tv_oled65c1pub_2",bedroom:"media_player.lg_webos_tv_55qned80uqa"};
     const MUSIC_AGGREGATES=new Set(["whole-house","compatibility","spotify"]);
     let musicSelected=null, musicBusy=false;
     const musicRoom=key=>MUSIC_ROOMS.find(r=>r.key===key);
@@ -662,10 +666,20 @@
       const lead=musicLeader(room),st=musicState(lead);
       return lead&&!MUSIC_AGGREGATES.has(lead.key)&&musicHas(st,524288)?lead:null;
     }
+    function musicTVLaunchItem(room,source=null){
+      if(!room||!MUSIC_TVS[room.key]||musicAvailable(musicState(room)))return null;
+      const wake=!musicAvailable(states.get(MUSIC_TVS[room.key]));
+      const action=(wake?"wake":"open")+(source?"-link-tv":"-tv");
+      const label=wake?"Wake TV & open":"Open TV music";
+      return {...musicCmd(source?room.name:label,"tv",action,source||room,false,source?room.key:null),confirm:true,
+              sub:label+(source?" & link":" · Tap twice")};
+    }
     function musicLinkItems(room){
       const source=musicLinkSource(room),st=musicState(source),members=source?musicMembers(source):null;
       return MUSIC_ROOMS.filter(x=>x.key!==(source||room)?.key&&!MUSIC_AGGREGATES.has(x.key)).map(x=>{
         const t=musicState(x),joined=!!members?.includes(x.id);
+        const launch=source&&MUSIC_LINK_SOURCE_STATES.has(st.state)&&!joined?musicTVLaunchItem(x,source):null;
+        if(launch)return launch;
         const ready=musicAvailable(t)&&musicHas(t,524288);
         const can=!!source&&ready&&(joined||(MUSIC_LINK_SOURCE_STATES.has(st.state)&&["idle","on"].includes(t.state)&&JSON.stringify(musicMembers(x))===JSON.stringify([x.id])));
         const sub=!source?"Select a sync-capable output":!musicAvailable(t)?musicLabel(t):!musicHas(t,524288)?"No native sync":joined?"Disconnect":can?"Link":musicActive(t)?"Busy":"Group unavailable";
@@ -681,7 +695,7 @@
       const volume=musicAvailable(st)&&musicHas(st,4)&&Number.isFinite(st.attributes?.volume_level);
       return [
         musicCmd("Previous","previous","previous",r,!canPlay||!active||!musicHas(playing,16)),
-        {...musicCmd(pause?"Pause":"Play",pause?"pause":"play",pause?"pause":"play",r,!canPlay||!musicHas(playing,pause?1:16384)||(!pause&&!["paused","idle","on"].includes(playing?.state))),primary:true},
+        {...(musicTVLaunchItem(r)||musicCmd(pause?"Pause":"Play",pause?"pause":"play",pause?"pause":"play",r,!canPlay||!musicHas(playing,pause?1:16384)||(!pause&&!["paused","idle","on"].includes(playing?.state)))),primary:true},
         musicCmd("Next","next","next",r,!canPlay||!active||!musicHas(playing,32)),
         musicCmd("Volume −","minus","volume-down",r,!volume),
         {...NAV("Rooms","music-rooms"),icon:"speaker",sub:"Select output"},
@@ -698,8 +712,8 @@
         const res=await fetch("/api/smart_glasses/glance/music_action",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify(item.data),cache:"no-store"});
         if(res.status===401){tokenInvalid();return false;}
         if(!res.ok){let msg;try{msg=(await res.json()).message}catch{};report(typeof msg==="string"?msg:"Music command unavailable");return false;}
-        if(item.confirm){
-          const source=musicRoom(item.data.room),dest=musicRoom(item.data.other),joining=item.data.action==="link";
+        if(item.data.other){
+          const source=musicRoom(item.data.room),dest=musicRoom(item.data.other),joining=item.data.action!=="disconnect";
           report("Waiting for room connection…");
           // The backend serializes group commands for 3 seconds. Acknowledge
           // success only after HA reports the expected reciprocal membership.
@@ -713,8 +727,8 @@
           }
           report("Connection requested; group not yet verified");return false;
         }
-        report("Music command sent");
         try{states=await fetchStates();}catch{}
+        report(item.data.action.endsWith("-tv")?"TV music ready":"Music command sent");
         return true;
       }catch{report("Connection lost — check playback before retrying");return false;}
       finally{musicBusy=false;renderGrid();}
@@ -1088,6 +1102,7 @@
             states.delete(msg.entity_id);
           }
           renderGrid();
+          catalogOutputStateChanged(msg.entity_id);
         }
       });
 
@@ -1660,7 +1675,7 @@
     const catalogPanel=document.getElementById("music-catalog-panel");
     const CATALOG_ROWS=4;
     let catalogRoom=null,catalogKind="track",catalogMode="search",catalogRows=[],catalogPage=0,catalogOffset=0,catalogMore=false,catalogPlayable=false,catalogSelection=null,catalogBusy=false,catalogPlaying=false,catalogEpoch=0,catalogRequest=null;
-    let catalogPicker=null,catalogPendingLink=null,catalogPendingLinkUntil=0,catalogNeedsRefresh=false,catalogHasLookup=false;
+    let catalogPicker=null,catalogPendingLink=null,catalogPendingLinkUntil=0,catalogNeedsRefresh=false,catalogHasLookup=false,catalogQueueReady=false,catalogLastRefresh=0;
     const catalogStatus=t=>{catalogEl("status").textContent=t;};
     function catalogControls(){
       return Array.from(catalogPanel.querySelectorAll("button,input")).filter(b=>!b.disabled&&!b.closest("[hidden]"));
@@ -1675,6 +1690,7 @@
     }
     function catalogPickerItems(){
       if(catalogPicker==="link")return musicLinkItems(musicRoom(catalogRoom));
+      if(catalogPicker==="launch"){const item=musicTVLaunchItem(musicRoom(catalogRoom));return item?[item]:[];}
       return MUSIC_ROOMS.map(r=>({
         name:r.name,room:r.key,sub:musicLabel(musicState(r))+(r.key==="spotify"?" · Browse only":""),
         selected:r.key===catalogRoom
@@ -1682,15 +1698,15 @@
     }
     function renderCatalogPicker(){
       const grid=catalogEl("picker-grid");grid.replaceChildren();
-      catalogEl("picker-title").textContent=catalogPicker==="link"?"Link rooms to "+(musicLinkSource(musicRoom(catalogRoom))?.name||musicRoom(catalogRoom)?.name):"Choose playback output";
+      catalogEl("picker-title").textContent=catalogPicker==="link"?"Link rooms to "+(musicLinkSource(musicRoom(catalogRoom))?.name||musicRoom(catalogRoom)?.name):catalogPicker==="launch"?"Connect "+musicRoom(catalogRoom)?.name:"Choose playback output";
       for(const item of catalogPickerItems()){
         const button=document.createElement("button");button.type="button";button.className="catalog-output";
         button.disabled=catalogBusy||!!item.disabled;button.dataset.active=String(!!item.selected);
         const title=document.createElement("strong");title.textContent=item.name;
-        const sub=document.createElement("small"),pending=!!catalogPendingLink&&item.data?.other===catalogPendingLink.other&&item.data?.action===catalogPendingLink.action;
+        const sub=document.createElement("small"),pending=!!catalogPendingLink&&JSON.stringify(item.data)===JSON.stringify(catalogPendingLink);
         sub.textContent=pending?"Tap again to confirm "+item.data.action:item.sub;
         button.append(title,sub);
-        button.addEventListener("click",()=>catalogPicker==="link"?catalogChooseLink(item):catalogChooseRoom(item.room));
+        button.addEventListener("click",()=>catalogPicker!=="rooms"?catalogChooseLink(item):catalogChooseRoom(item.room));
         grid.append(button);
         if(pending&&!button.disabled)button.focus();
       }
@@ -1699,7 +1715,9 @@
       const choose=!!catalogSelection&&!catalogPicker;
       catalogEl("room").textContent="Output: "+catalogOutputLabel(musicRoom(catalogRoom))+" ▾";
       catalogEl("room").disabled=catalogBusy;
-      catalogEl("link").disabled=catalogBusy||!musicLinkSource(musicRoom(catalogRoom));
+      const launch=musicTVLaunchItem(musicRoom(catalogRoom));
+      catalogEl("link").textContent=launch?launch.name:"Link rooms";
+      catalogEl("link").disabled=catalogBusy||(!launch&&!musicLinkSource(musicRoom(catalogRoom)));
       catalogEl("output-controls").hidden=!!catalogPicker;
       catalogEl("picker").hidden=!catalogPicker;
       catalogEl("close").textContent=catalogPicker?"Done":"Back";
@@ -1722,8 +1740,7 @@
         catalogEl("choice-artist").textContent=catalogSelection.artist|| (catalogSelection.kind==="playlist"?"Playlist":"Track");
         const room=musicRoom(catalogRoom),leader=musicLeader(room),p=musicState(leader);
         catalogEl("choice-room").textContent="Output: "+catalogOutputLabel(room);
-        catalogEl("play").disabled=catalogBusy||!catalogPlayable;
-        catalogEl("queue").disabled=catalogBusy||!catalogPlayable||!["playing","paused"].includes(p?.state);
+        catalogRenderActions();
         catalogEl("cancel").disabled=catalogPlaying;
         return;
       }
@@ -1735,7 +1752,10 @@
         const name=document.createElement("strong");name.textContent=item.name;
         const artist=document.createElement("small");artist.textContent=item.artist||(item.kind==="playlist"?"Playlist":"Track");
         button.append(name,artist);
-        button.addEventListener("click",()=>{catalogSelection=item;renderCatalog();catalogEl("cancel").focus();catalogStatus(catalogPlayable?"Confirm playback or add to queue.":"Choose an online Music Assistant room first.");});
+        button.addEventListener("click",async()=>{catalogSelection=item;renderCatalog();catalogEl("cancel").focus();
+          catalogStatus(catalogChoiceStatus());
+          if(!catalogPlayable&&musicAvailable(musicState(musicRoom(catalogRoom)))&&catalogRoom!=="spotify")await catalogRefreshSelection();
+        });
         list.append(button);
       }
       catalogEl("page").textContent=catalogRows.length?((catalogOffset/CATALOG_ROWS)+catalogPage+1)+(catalogMore?"+":" / "+((catalogOffset/CATALOG_ROWS)+pages)):"—";
@@ -1745,7 +1765,7 @@
     function openMusicCatalog(){
       if(!catalogPanel.hidden)return;
       catalogRoom=musicCurrent()?.key||"spotify"; // freeze selected output across search and confirmation
-      catalogKind="track";catalogMode="search";catalogRows=[];catalogPage=0;catalogOffset=0;catalogMore=false;catalogPlayable=false;catalogSelection=null;
+      catalogKind="track";catalogMode="search";catalogRows=[];catalogPage=0;catalogOffset=0;catalogMore=false;catalogPlayable=false;catalogQueueReady=false;catalogSelection=null;
       catalogBusy=false;catalogPlaying=false;catalogEpoch++;
       catalogPicker=null;catalogPendingLink=null;catalogNeedsRefresh=false;catalogHasLookup=false;
       catalogEl("query").value="";
@@ -1764,7 +1784,7 @@
       if(catalogBusy)return;
       const q=catalogEl("query").value.trim();
       if(mode==="search"&&q.length<2){catalogStatus("Enter at least two characters.");catalogEl("query").focus();return;}
-      catalogHasLookup=true;catalogMode=mode;catalogKind=kind;catalogOffset=offset;catalogPage=0;catalogRows=[];catalogMore=false;catalogPlayable=false;catalogSelection=null;
+      catalogHasLookup=true;catalogMode=mode;catalogKind=kind;catalogOffset=offset;catalogPage=0;catalogRows=[];catalogMore=false;catalogPlayable=false;catalogQueueReady=false;catalogSelection=null;
       catalogBusy=true;const epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
       renderCatalog();catalogStatus(mode==="library"?"Loading your playlists…":"Searching Music Assistant…");
       const body=mode==="library"?{op:"library",room:catalogRoom,kind:"playlist",offset}:{op:"search",room:catalogRoom,kind,q};
@@ -1776,13 +1796,51 @@
         if(res.status===401){closeMusicCatalog();tokenInvalid();return;}
         if(!res.ok){catalogStatus(typeof data.message==="string"?data.message:"Catalog unavailable");return;}
         catalogRows=Array.isArray(data.items)?data.items.filter(x=>x&&typeof x.ticket==="string"&&typeof x.name==="string").slice(0,20):[];
-        catalogMore=data.more===true;catalogPlayable=data.playable===true;
-        catalogStatus(catalogRows.length?(catalogPlayable?"Select a result. Playback requires confirmation.":"Browsing only. Back → Rooms to select an online output."):"No results. Try another search.");
+        catalogMore=data.more===true;catalogPlayable=data.playable===true;catalogQueueReady=data.queue===true;
+        catalogStatus(catalogRows.length?(catalogPlayable?"Select a result. Playback requires confirmation.":"Output not ready. Choose Output or open TV music."):"No results. Try another search.");
       }catch{if(!catalogPanel.hidden&&epoch===catalogEpoch)catalogStatus("Catalog connection failed. Try again.");}
       finally{clearTimeout(timeout);if(epoch===catalogEpoch){catalogBusy=false;catalogRequest=null;renderCatalog();catalogEl("results").querySelector("button")?.focus();}}
     }
+    function catalogCanQueue(){
+      const p=musicState(musicLeader(musicRoom(catalogRoom)));
+      return p?["playing","paused"].includes(p.state):catalogQueueReady;
+    }
+    function catalogChoiceStatus(){
+      if(!catalogPlayable)return catalogRoom==="spotify"?"Spotify is browse-only. Select a Music Assistant output.":"Output not ready. Connect it, then Refresh output.";
+      return catalogCanQueue()?"Confirm playback or add to queue.":"Play now starts music. Add to queue is available once playing.";
+    }
+    function catalogRenderActions(){
+      catalogEl("play").disabled=catalogBusy||!catalogPlayable;
+      catalogEl("queue").disabled=catalogBusy||!catalogPlayable||!catalogCanQueue();
+      catalogEl("refresh").hidden=catalogPlayable;
+      catalogEl("refresh").disabled=catalogBusy||catalogRoom==="spotify";
+    }
+    async function catalogRefreshSelection(){
+      if(catalogBusy||catalogPlaying||catalogPicker||!catalogSelection||catalogPanel.hidden||catalogRoom==="spotify")return;
+      catalogLastRefresh=Date.now();catalogBusy=true;catalogRenderActions();catalogStatus("Checking output…");
+      const item=catalogSelection,epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
+      const timeout=setTimeout(()=>controller.abort(),12000);
+      try{
+        const res=await fetch("/api/smart_glasses/glance/music_catalog",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({op:"refresh",room:catalogRoom,ticket:item.ticket}),cache:"no-store",signal:controller.signal});
+        const data=await res.json();
+        if(catalogPanel.hidden||epoch!==catalogEpoch)return;
+        if(res.status===401){tokenInvalid();return;}
+        catalogPlayable=res.ok&&data.playable===true&&typeof data.ticket==="string";
+        catalogQueueReady=data.queue===true;
+        if(catalogPlayable)item.ticket=data.ticket;
+        catalogStatus(catalogPlayable?catalogChoiceStatus():(data.message||"Output not ready. Refresh or search again."));
+      }catch{if(epoch===catalogEpoch){catalogPlayable=false;catalogStatus("Output check failed. Refresh or search again.");}}
+      finally{clearTimeout(timeout);if(epoch===catalogEpoch){catalogBusy=false;catalogRequest=null;renderCatalog();if(catalogPlayable)catalogEl("play").focus();}}
+    }
+    function catalogOutputStateChanged(entity){
+      if(catalogPanel.hidden||catalogBusy||catalogPicker||!catalogSelection)return;
+      const room=musicRoom(catalogRoom);
+      if(entity!==room?.id&&entity!==musicLeader(room)?.id)return;
+      catalogRenderActions();
+      if(!catalogPlayable&&catalogRoom!=="spotify"&&musicAvailable(musicState(room))&&Date.now()-catalogLastRefresh>5000)catalogRefreshSelection();
+    }
     async function catalogSelect(enqueue){
-      if(catalogBusy||!catalogSelection||!catalogPlayable||catalogPanel.hidden)return;
+      if(catalogBusy||!catalogSelection||!catalogPlayable||catalogPanel.hidden||(enqueue==="add"&&!catalogCanQueue()))return;
       catalogBusy=true;catalogPlaying=true;renderCatalog();catalogStatus(enqueue==="add"?"Adding to queue…":"Requesting playback…");
       const choice=catalogSelection,epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
       const timeout=setTimeout(()=>controller.abort(),20000);
@@ -1800,9 +1858,10 @@
     }
     function catalogOpenPicker(kind){
       if(catalogBusy||catalogPlaying)return;
+      if(kind==="link"&&musicTVLaunchItem(musicRoom(catalogRoom)))kind="launch";
       if(kind==="link"&&!musicLinkSource(musicRoom(catalogRoom)))return;
       catalogPicker=kind;catalogPendingLink=null;
-      catalogStatus(kind==="link"?"Choose an available room, then confirm.":"Select a room. This does not start playback.");
+      catalogStatus(kind==="link"?"Choose an available room, then confirm.":kind==="launch"?"Tap twice to open the TV music app.":"Select a room. This does not start playback.");
       renderCatalog();
       const buttons=Array.from(catalogEl("picker-grid").querySelectorAll("button")).filter(b=>!b.disabled);
       (buttons.find(b=>b.dataset.active==="true")||buttons[0])?.focus();
@@ -1810,7 +1869,7 @@
     function catalogInvalidateOutput(){
       // A result ticket is bound to its original output *and* group roster.
       // Never reuse it after explicitly selecting a different room/group.
-      catalogRows=[];catalogSelection=null;catalogPlayable=false;catalogNeedsRefresh=true;
+      catalogRows=[];catalogSelection=null;catalogPlayable=false;catalogQueueReady=false;catalogNeedsRefresh=true;
     }
     async function catalogReturnFromPicker(){
       if(catalogPlaying||catalogBusy)return;
@@ -1826,13 +1885,14 @@
     }
     async function catalogChooseRoom(key){
       if(catalogBusy||catalogPicker!=="rooms"||!musicRoom(key))return;
-      if(key!==catalogRoom){
+      if(key!==catalogRoom||!catalogPlayable){
         catalogRoom=key;musicSelected=key;catalogInvalidateOutput();
       }
+      if(musicTVLaunchItem(musicRoom(key))){catalogOpenPicker("launch");return;}
       await catalogReturnFromPicker();
     }
     async function catalogChooseLink(item){
-      if(catalogBusy||catalogPicker!=="link"||item.disabled)return;
+      if(catalogBusy||!["link","launch"].includes(catalogPicker)||item.disabled)return;
       const fresh=catalogPickerItems().find(x=>x.data?.other===item.data?.other&&x.data?.action===item.data?.action&&x.data?.room===item.data?.room);
       if(!fresh||fresh.disabled){catalogPendingLink=null;renderCatalog();catalogStatus("Room changed. Choose again.");return;}
       if(!catalogPendingLink||Date.now()>catalogPendingLinkUntil||JSON.stringify(catalogPendingLink)!==JSON.stringify(fresh.data)){
@@ -1840,8 +1900,10 @@
       }
       catalogPendingLink=null;catalogInvalidateOutput();
       catalogBusy=true;catalogPlaying=true;renderCatalog();
-      try{await sendMusicAction(fresh,catalogStatus);}
+      let ready=false;
+      try{ready=await sendMusicAction(fresh,catalogStatus);}
       finally{catalogBusy=false;catalogPlaying=false;renderCatalog();catalogEl("close").focus();}
+      if(ready&&catalogPicker==="launch")await catalogReturnFromPicker();
     }
     catalogButton("room",()=>catalogOpenPicker("rooms"));
     catalogButton("link",()=>catalogOpenPicker("link"));
@@ -1853,6 +1915,7 @@
     catalogButton("prev",()=>{if(catalogPage>0){catalogPage--;renderCatalog();}else if(catalogOffset>=20)catalogLookup("library","playlist",catalogOffset-20);});
     catalogButton("next",()=>{if((catalogPage+1)*CATALOG_ROWS<catalogRows.length){catalogPage++;renderCatalog();}else if(catalogMore)catalogLookup("library","playlist",catalogOffset+20);});
     catalogButton("cancel",()=>{catalogSelection=null;renderCatalog();catalogStatus("Select another result.");catalogEl("results").querySelector("button")?.focus();});
+    catalogButton("refresh",()=>catalogRefreshSelection());
     catalogButton("play",()=>catalogSelect("play"));
     catalogButton("queue",()=>catalogSelect("add"));
     document.addEventListener("keydown",event=>{
@@ -2350,6 +2413,7 @@
           }
           states = await fetchStates();
           renderGrid();
+          if(!catalogPanel.hidden)catalogOutputStateChanged(musicRoom(catalogRoom)?.id);
         } catch (err) {
           setStatus(`Refresh failed: ${err.message}`);
         }

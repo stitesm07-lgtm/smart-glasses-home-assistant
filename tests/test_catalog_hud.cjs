@@ -11,11 +11,12 @@ class El{
 }
 let current={key:"kitchen",name:"Kitchen",id:"ma-kitchen"};
 const rooms=[{key:"kitchen",name:"Kitchen",id:"ma-kitchen"},{key:"living",name:"Living",id:"ma-living"},{key:"spotify",name:"Spotify",id:"spotify"}];
+let available=true,playerState="playing";
 const links=[],linkItems=()=>[{name:"Living",sub:"Link",data:{room:"kitchen",action:"link",other:"living"},disabled:false}];
-const ctx=vm.createContext({document:doc,window:{addEventListener(){}},token:"paired",musicCurrent:()=>current,MUSIC_ROOMS:rooms,MUSIC_AGGREGATES:new Set(["spotify"]),musicMembers:r=>[r.id],musicAvailable:()=>true,musicRoom:key=>rooms.find(x=>x.key===key),musicLeader:r=>r,musicState:()=>({state:"playing"}),musicLabel:()=>"Ready",musicLinkSource:r=>r?.key==="spotify"?null:r,musicLinkItems:linkItems,musicSelected:null,sendMusicAction:async(item,report)=>{links.push(item.data);report("Room linked");return true;},renderGrid(){},tokenInvalid(){},fetchStates:async()=>new Map(),states:new Map(),AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{
+const ctx=vm.createContext({document:doc,window:{addEventListener(){}},token:"paired",musicCurrent:()=>current,MUSIC_ROOMS:rooms,MUSIC_AGGREGATES:new Set(["spotify"]),musicMembers:r=>[r.id],musicAvailable:()=>available,musicTVLaunchItem:()=>null,musicRoom:key=>rooms.find(x=>x.key===key),musicLeader:r=>r,musicState:()=>({state:playerState}),musicLabel:()=>"Ready",musicLinkSource:r=>r?.key==="spotify"?null:r,musicLinkItems:linkItems,musicSelected:null,sendMusicAction:async(item,report)=>{links.push(item.data);report("Room linked");return true;},renderGrid(){},tokenInvalid(){},fetchStates:async()=>new Map(),states:new Map(),AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{
  assert.equal(url,"/api/smart_glasses/glance/music_catalog");
  const b=JSON.parse(opts.body);requests.push(b);
- return {ok:true,json:async()=>b.op==="select"?{ok:true}:{items:[{ticket:"ticket-1",kind:b.kind,name:"Synthetic result",artist:"Synthetic artist"}],playable:true,more:false}};
+ return {ok:true,json:async()=>b.op==="select"?{ok:true}:b.op==="refresh"?{playable:true,queue:playerState==="playing",ticket:"ticket-refreshed"}:{items:[{ticket:"ticket-1",kind:b.kind,name:"Synthetic result",artist:"Synthetic artist"}],playable:available,more:false}};
 }});
 vm.runInContext(code,ctx);const run=x=>vm.runInContext(x,ctx);const el=id=>doc.getElementById("catalog-"+id);
 (async()=>{
@@ -51,6 +52,16 @@ vm.runInContext(code,ctx);const run=x=>vm.runInContext(x,ctx);const el=id=>doc.g
  await el("close").click();
  assert.equal(requests[5].op,"search");assert.equal(requests[5].room,"kitchen");
  await el("library").click();assert.deepEqual(requests[6],{op:"library",room:"kitchen",kind:"playlist",offset:0});
+ // A result obtained while unavailable can be rebound, never auto-played.
+ available=false;playerState="idle";await el("search").click();
+ await el("results").children[0].click();
+ assert.equal(el("play").disabled,true);assert.equal(el("refresh").hidden,false);
+ available=true;await el("refresh").click();
+ assert.deepEqual(requests.at(-1),{op:"refresh",room:"kitchen",ticket:"ticket-1"});
+ assert.equal(el("play").disabled,false);assert.equal(el("queue").disabled,true);
+ playerState="playing";run('catalogOutputStateChanged("ma-kitchen")');
+ assert.equal(el("queue").disabled,false);
+ await el("play").click();assert.deepEqual(requests.at(-1),{op:"select",room:"kitchen",ticket:"ticket-refreshed",enqueue:"play"});
  el("close").click();assert.equal(doc.getElementById("music-catalog-panel").hidden,true);
  console.log("PASS: search, saved playlists, explicit playback confirmation, output switching, safe re-ticketing and confirmed linking");
 })().catch(e=>{console.error(e);process.exitCode=1});
