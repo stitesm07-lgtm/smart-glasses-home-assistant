@@ -338,6 +338,7 @@
     #vector-panel {position:fixed; inset:0; z-index:1000; width:600px; height:600px; background:#000; color:var(--fg); padding:18px 28px; display:flex; flex-direction:column; gap:8px;}
     #vector-panel header {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #94733a; padding-bottom:9px;}
     #vector-panel h1 {font-size:29px; letter-spacing:4px; color:#f5d37c;}
+    #vector-panel #vector-bridge {font-size:15px; padding:6px 9px; min-height:35px; max-width:155px;}
     #vector-panel .vector-state {font-size:16px;color:#bba575;}
     #vector-panel[data-listening="true"] .vector-state {color:#63d59a;}
     #vector-panel .vector-answer {min-height:82px;max-height:98px;overflow:auto;color:#f5eddb;font-size:22px;line-height:1.25;padding:10px 12px;border:1px solid #94733a;border-radius:9px;background:#100e09;overflow-wrap:anywhere;}
@@ -373,7 +374,7 @@
     </section>
   </main>
   <section id="vector-panel" hidden aria-label="VECTOR mode" data-listening="false">
-    <header><h1>VECTOR</h1><span class="vector-state" id="vector-state" role="status">MIC OFF</span></header>
+    <header><h1>VECTOR</h1><span class="vector-state" id="vector-state" role="status">MIC OFF</span><button id="vector-bridge" type="button">Enable Meta voice</button></header>
     <div id="vector-answer" class="vector-answer" aria-live="polite">Ready. Ask for room status or record an improvement.</div>
     <div class="vector-hint">Try “Kitchen status” or “Note: lights reconnect too slowly”.</div>
     <input id="vector-input" type="text" maxlength="240" aria-label="Command or dictated note" autocomplete="off" placeholder="Select to dictate or type">
@@ -386,7 +387,7 @@
       <button id="vector-close" type="button">Back to Home</button>
     </div>
     <div class="vector-note" id="vector-notes" aria-live="polite">No local notes.</div>
-    <div class="vector-privacy">Wake test: on-device speech only, up to 90 sec. Mic off on exit. Notes stay on these glasses; no device commands in this test.</div>
+    <div class="vector-privacy">Wake test: local, 90 sec. Meta voice shares requested lighting status with Meta; new notes stay local. No device commands. All voice off on exit.</div>
   </section>
 
   <div id="status"></div>
@@ -1426,6 +1427,7 @@
 
     // ----- VECTOR: foreground, explicitly armed, read-only pilot ---------
     const vectorPanel = document.getElementById("vector-panel");
+    const vectorBridge = document.getElementById("vector-bridge");
     const vectorInput = document.getElementById("vector-input");
     const vectorAnswer = document.getElementById("vector-answer");
     const vectorState = document.getElementById("vector-state");
@@ -1436,7 +1438,7 @@
     const vectorClose = document.getElementById("vector-close");
     const vectorSend = document.getElementById("vector-send");
     const vectorNote = document.getElementById("vector-note");
-    const vectorControls = [vectorInput,vectorSend,vectorNote,vectorWake,vectorMic,vectorStop,vectorClose];
+    const vectorControls = [vectorBridge,vectorInput,vectorSend,vectorNote,vectorWake,vectorMic,vectorStop,vectorClose];
     const VECTOR_MAX_ARM_MS = 90000;
     const VECTOR_COMMAND_MS = 15000;
     const VECTOR_NOTE_LIMIT = 20;
@@ -1465,15 +1467,16 @@
     }
     function saveVectorNote(text) {
       const note = String(text || "").trim().slice(0,240);
-      if (!note) { vectorMessage("Dictate or type an improvement first."); return; }
+      if (!note) { vectorMessage("Dictate or type an improvement first."); return false; }
       const next = [...vectorSessionNotes,{text:note,at:new Date().toISOString()}].slice(-VECTOR_NOTE_LIMIT);
       try {
         localStorage.setItem(vectorNoteKey(),JSON.stringify(next));
         vectorSessionNotes = next;
         vectorMessage("Saved locally. Engineering sync is not connected yet.");
         vectorInput.value = "";
-      } catch { vectorMessage("Couldn't save this note; please keep the text."); }
+      } catch { vectorMessage("Couldn't save this note; please keep the text."); return false; }
       renderVectorNotes();
+      return true;
     }
     function vectorSpeak(text) {
       // Display-only to avoid cloud TTS and acoustic feedback during the pilot.
@@ -1669,6 +1672,105 @@
         if(epoch===vectorEpoch)stopVectorListening("MIC OFF",vectorMicError(e,phase));
       }
     }
+    // Optional WebMCP: Meta processes its own voice; VECTOR exposes narrowly
+    // scoped tool results only after the wearer explicitly enables this bridge.
+    // No token, person, vehicle, camera, lock, or HA service is exposed.
+    let vectorBridgeController=null, vectorBridgeConfirm=false;
+    function disableVectorBridge(){
+      vectorBridgeController?.abort();
+      vectorBridgeController=null;
+      vectorBridgeConfirm=false;
+      vectorBridge.textContent="Enable Meta voice";
+    }
+    function vectorToolResult(summary,extra={}){return JSON.stringify({summary,...extra});}
+    function vectorToolGuard(controller){
+      return !!token && !vectorPanel.hidden && vectorBridgeController===controller && !controller.signal.aborted;
+    }
+    async function enableVectorBridge(){
+      if(vectorPanel.hidden || !token)return;
+      if(vectorBridgeController){disableVectorBridge();vectorMessage("Meta voice bridge disabled.");return;}
+      const ctx=document.modelContext;
+      if(!ctx || typeof ctx.registerTool!=="function"){
+        vectorMessage("WebMCP unavailable. Enable WebMCP in Meta Developer Mode, then relaunch the app.");
+        vectorBridgeConfirm=false;
+        vectorBridge.textContent="Enable Meta voice";
+        return;
+      }
+      if(!vectorBridgeConfirm){
+        vectorBridgeConfirm=true;
+        vectorBridge.textContent="Confirm Meta voice";
+        vectorMessage("Meta AI receives requested room lighting status and new dictated note text. Select Confirm to enable only while VECTOR is open.");
+        return;
+      }
+      vectorBridgeConfirm=false;
+      stopVectorListening();
+      const controller=new AbortController();
+      vectorBridgeController=controller;
+      vectorBridge.textContent="Meta voice starting";
+      const unavailable=()=>vectorToolResult("VECTOR voice bridge is not active.",{error:true});
+      const tools=[
+        {
+          name:"vector_room_lighting_status",
+          description:"Ask VECTOR for the lighting status of a named configured room (living room, kitchen, dining room, master bedroom, outdoor, garage). Use all only when the wearer explicitly asks for all room lighting statuses. Read-only.",
+          inputSchema:{type:"object",properties:{room:{type:"string",description:"The room named by the wearer, or all."}},required:["room"],additionalProperties:false},
+          execute:async input=>{
+            if(!vectorToolGuard(controller))return unavailable();
+            const name=typeof input?.room==="string"?input.room.trim().toLowerCase():"";
+            const rooms=homeRooms();
+            if(!name)return vectorToolResult("Specify a room.",{error:true});
+            if(name==="all"){
+              const statuses=rooms.map(r=>({room:r.name,lighting:roomState(r)}));
+              const summary=statuses.length?statuses.map(r=>r.room+": "+r.lighting).join(" · "):"No configured rooms.";
+              vectorMessage(summary);
+              return vectorToolResult(summary,{rooms:statuses});
+            }
+            const room=rooms.find(r=>r.name.toLowerCase()===name || r.key===name);
+            if(!room)return vectorToolResult("That room is not configured for VECTOR.",{error:true});
+            const lighting=roomState(room);
+            const summary=room.name+" lighting: "+lighting+".";
+            vectorMessage(summary);
+            return vectorToolResult(summary,{room:room.name,lighting});
+          }
+        },{
+          name:"vector_save_improvement_note",
+          description:"Save a new improvement observation the wearer explicitly asks VECTOR to remember or log. The note stays on this paired browser; it is not sent to the Home Assistant engineering agent.",
+          inputSchema:{type:"object",properties:{note:{type:"string",description:"The wearer's specific improvement observation, at most 240 characters."}},required:["note"],additionalProperties:false},
+          execute:async input=>{
+            if(!vectorToolGuard(controller))return unavailable();
+            const note=typeof input?.note==="string"?input.note.trim():"";
+            if(!note || note.length>240)return vectorToolResult("Provide a note of 1–240 characters.",{error:true});
+            if(!saveVectorNote(note))return vectorToolResult("The note could not be saved.",{error:true});
+            return vectorToolResult("Improvement note saved locally. Not synced to the engineering agent.",{saved:true});
+          }
+        },{
+          name:"vector_lighting_attention",
+          description:"Tell the wearer which configured rooms have unavailable lighting status. Only checks room lighting telemetry, not security, locks, or the entire house.",
+          inputSchema:{type:"object",properties:{},additionalProperties:false},
+          execute:async ()=>{
+            if(!vectorToolGuard(controller))return unavailable();
+            const rooms=homeRooms();
+            const unavailableRooms=rooms.filter(r=>roomState(r)==="unavailable").map(r=>r.name);
+            const summary=!rooms.length?"No configured rooms.":unavailableRooms.length?"Lighting status unavailable: "+unavailableRooms.join(", ")+".":"No unavailable room lighting reported by the dashboard.";
+            vectorMessage(summary);
+            return vectorToolResult(summary,{unavailableRooms});
+          }
+        }
+      ];
+      const results=await Promise.all(tools.map(async tool=>{
+        try{await ctx.registerTool(tool,{signal:controller.signal});return tool.name;}
+        catch{return null;}
+      }));
+      if(!vectorToolGuard(controller))return;
+      const registered=results.filter(Boolean);
+      if(!registered.length){
+        disableVectorBridge();
+        vectorMessage("WebMCP registration failed. Check Meta Developer Mode / WebMCP and relaunch.");
+        return;
+      }
+      vectorBridge.textContent="Disable Meta voice";
+      vectorMessage("Meta voice: "+registered.length+"/3 tools registered. If supported, say “Hey Meta, ask VECTOR for kitchen status.”");
+    }
+    vectorBridge.addEventListener("click",enableVectorBridge);
     function openVector(){
       if(!token || !vectorPanel.hidden)return;
       vectorSessionNotes=loadVectorNotes();
@@ -1678,10 +1780,11 @@
       vectorIndicator("MIC OFF");
       vectorMessage("Ready. Ask for room status or record an improvement.");
       vectorInput.value="";
-      vectorWake.focus();
+      vectorBridge.focus();
     }
     function closeVector(){
       if(vectorPanel.hidden)return;
+      disableVectorBridge();
       stopVectorListening();
       vectorPanel.hidden=true;
       document.getElementById("app").inert=false;
@@ -1718,7 +1821,7 @@
       }
     },true);
     document.addEventListener("visibilitychange",()=>{if(document.hidden)stopVectorListening();});
-    window.addEventListener("pagehide",()=>stopVectorListening());
+    window.addEventListener("pagehide",()=>{disableVectorBridge();stopVectorListening();});
 
     // ----- Bootstrap ------------------------------------------------------
 

@@ -37,3 +37,21 @@ microphone access.
 `node tests/test_vector_hud.cjs` exercises the read-only command handling,
 local notes, simulated wake recognition, time/exit cleanup, and unsupported
 speech fallback. It does not test the real Meta microphone or neural band.
+
+## Optional Meta voice bridge (0.13.18)
+
+A second, explicitly enabled path uses the glasses' experimental WebMCP
+surface, where available. In VECTOR, select **Enable Meta voice**, read the
+disclosure, and select **Confirm Meta voice**. If the runtime accepts the tools,
+try "Hey Meta, ask VECTOR for kitchen status" or "Hey Meta, tell VECTOR to
+remember [observation]." Meta processes the voice request and the requested
+lighting result. Existing local notes are never sent to Meta; new note text is
+received from the wearer and stored locally. No credentials, people, cameras,
+locks, security controls, or device actions are exposed through the bridge.
+
+The bridge registers three tools: configured room lighting status, unavailable
+room lighting status, and save a new local note. It is off by default and
+unregisters on disable, leaving VECTOR, or page exit. If WebMCP is not exposed,
+enable the device's WebMCP developer option and relaunch if available. A
+successful registration is not proof the Meta AI voice runtime can call the
+tools; verify on actual glasses. The normal text composer remains usable.
