@@ -334,6 +334,31 @@
     .truck-actions .cell.armed {background:#3a2910;padding-bottom:19px;border-color:#ffcf73;}
     .truck-actions .cell.armed::after {font-size:13px;bottom:1px;}
     #status.shown {display:block !important;left:12px;right:12px;bottom:4px;background:#080705;color:#edd29b;border:1px solid #806538;border-radius:5px;padding:4px;font-size:16px;}
+    /* Stitchell Music: a 600px wearable player, not the phone/TV layout. */
+    #grid.stitchell-music {display:flex;flex-direction:column;gap:10px;padding:8px 18px 16px;overflow-y:auto;}
+    .music-now {display:flex;min-height:112px;gap:14px;align-items:center;padding:14px;border:1px solid #94733a;border-radius:14px;background:#100e09;}
+    .music-art {flex:0 0 72px;height:72px;display:grid;place-items:center;background:#292010;border-radius:12px;color:#f5d37c;}
+    .music-art .hud-icon {width:42px;height:42px;}
+    .music-meta {min-width:0;flex:1;}
+    .music-meta strong {display:block;font-size:24px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff1c7;}
+    .music-meta span {display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c9b17b;margin-top:4px;}
+    .music-meta .music-room-label {font-size:14px;color:#e8be69;margin-bottom:6px;}
+    .music-status {display:flex;justify-content:space-between;align-items:center;font-size:17px;color:#d8bc7b;padding:0 3px;gap:10px;}
+    .music-progress {height:5px;border-radius:4px;background:#332719;overflow:hidden;}
+    .music-progress span {display:block;height:100%;background:#e3bd64;}
+    .music-controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;}
+    .music-controls .cell {min-height:78px;padding:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:11px;border:1px solid #8d6c32;background:#161109;}
+    .music-controls .cell .value {font-size:24px!important;line-height:1.1;color:#efd28a;}
+    .music-controls .cell .name {font-size:16px!important;color:#f3dfaf;}
+    .music-controls .cell.focused {border:2px solid #fff2be;background:#433015;}
+    .music-controls .cell[data-disabled="true"] {opacity:.38;}
+    .music-controls .cell[data-selected="true"] {background:#392b13;border-color:#dfb85d;}
+    .music-controls .cell .music-sub {font-size:12px;color:#b9a77d;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .music-controls .cell.armed {border-color:#f5d37c;background:#49300c;padding-bottom:18px;}
+    .music-controls .cell[data-primary="true"] {background:#836021;color:#fff;}
+    .music-controls .cell[data-primary="true"] .name,.music-controls .cell[data-primary="true"] .value {color:#fff2cf;}
+    .music-intro {color:#d5bb83;font-size:17px;line-height:1.3;padding:3px;}
+    .music-rooms .cell {min-height:72px;}
     /* VECTOR is a foreground-only overlay; regular room navigation stays intact. */
     #vector-panel {position:fixed; inset:0; z-index:1000; width:600px; height:600px; background:#000; color:var(--fg); padding:18px 28px; display:flex; flex-direction:column; gap:8px;}
     #vector-panel header {display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #94733a; padding-bottom:9px;}
@@ -490,7 +515,7 @@
     }
     function homeItems(){
       const items=homeRooms().flatMap(r=>[NAV(r.name,"room:"+r.key),roomPower(r)]);
-      return [...items,NAV("TV","home-tv"),NAV("Audio","music"),NAV("Scenes","global-scenes"),NAV("Truck","truck-tab"),NAV("Status","home-status"),NAV("VECTOR","vector")];
+      return [...items,NAV("TV","home-tv"),NAV("Music","music"),NAV("Scenes","global-scenes"),NAV("Truck","truck-tab"),NAV("Status","home-status"),NAV("VECTOR","vector")];
     }
     function truckItems(){
       return [
@@ -508,12 +533,122 @@
       const sceneTile=[NAV("Scenes","scenes")];
       const r=roomForCard(card);
       if(r?.key==="living")return [find("switch.living_room_switch_switch_1"),find("light.living_room"),NAV("TV Remote","remote"),NAV("Music","music"),NAV("Cameras","cameras"),...sceneTile,find("light.tv_lights"),find("light.fireplace_drawer")];
-      if(r?.key==="kitchen")return [find("switch.kitchen_switch_switch_1"),find("light.stitchell_kitchen_lights"),...sceneTile];
+      if(r?.key==="kitchen")return [find("switch.kitchen_switch_switch_1"),find("light.stitchell_kitchen_lights"),NAV("Music","music"),...sceneTile];
       if(r?.key==="dining")return [find("switch.island_lights_switch_1"),find("light.stitchell_island_lights"),...sceneTile];
       if(r?.key==="master")return [find("light.stitchell_master_bedroom_lights"),find("light.stitchell_master_closet_lights"),NAV("TV Remote","remote"),NAV("Music","music"),NAV("Cameras","cameras"),...sceneTile];
       if(r?.key==="outdoor")return [find("light.stitchell_front_outdoor_lights"),find("light.stitchell_back_outdoor_lights"),NAV("Patio Lights","patio"),NAV("Cameras","cameras"),...sceneTile];
       if(r?.key==="garage")return [find("light.stitchell_garage_lights"),NAV("Ram 1500","truck"),...sceneTile];
       return configured;
+    }
+    // ----- Stitchell Music (the same MA outputs used by SH-05) ------------
+    const MUSIC_ROOMS=[
+      ["living","Living Room TV","media_player.living_room_stitchell_music","tv"],
+      ["bedroom","Master Bedroom TV","media_player.master_bedroom_stitchell_music","tv"],
+      ["kitchen","Kitchen Display","media_player.kitchen_display_2","speaker"],
+      ["master-speaker","Master Speaker","media_player.master_bedroom_speaker_2","speaker"],
+      ["karson","Karson’s Room","media_player.karsons_room_speaker_2","speaker"],
+      ["kira","Kira’s Room","media_player.kiras_room_speaker_2","speaker"],
+      ["kids","Lila & Weston","media_player.kids_bedroom_2","tv"],
+      ["secondary","Secondary TV","media_player.secondary_bedroom_2","tv"],
+      ["whole-house","Whole House","media_player.whole_house_2","house"],
+      ["compatibility","Compatibility","media_player.stitchell_music_compatibility","speaker"],
+      ["spotify","Spotify","media_player.spotify_matt","music"],
+    ].map(([key,name,id,icon])=>({key,name,id,icon}));
+    const MUSIC_AGGREGATES=new Set(["whole-house","compatibility","spotify"]);
+    let musicSelected=null, musicBusy=false;
+    const musicRoom=key=>MUSIC_ROOMS.find(r=>r.key===key);
+    const musicState=r=>r?states.get(r.id):null;
+    const musicAvailable=s=>!!s&&!["unknown","unavailable","off","standby"].includes(s.state);
+    const musicHas=(s,flag)=>!!(Number(s?.attributes?.supported_features||0)&flag);
+    const musicActive=s=>["playing","paused","buffering"].includes(s?.state);
+    function musicAutoRoom(){
+      const sp=musicRoom("spotify"),ss=musicState(sp);
+      if(ss?.state==="playing"&&String(ss.attributes?.source).toLowerCase()!=="music assistant playback")return sp;
+      return MUSIC_ROOMS.find(r=>r.key!=="spotify"&&musicState(r)?.state==="playing")
+        ||MUSIC_ROOMS.find(r=>r.key!=="spotify"&&musicActive(musicState(r)))
+        ||MUSIC_ROOMS.find(r=>r.key!=="spotify"&&musicAvailable(musicState(r)))||sp;
+    }
+    function musicCurrent(){return musicRoom(musicSelected)||musicAutoRoom();}
+    function musicMembers(r){
+      const st=musicState(r);
+      if(!musicAvailable(st))return null;
+      if(MUSIC_AGGREGATES.has(r.key))return [r.id];
+      const raw=st.attributes?.group_members||[];
+      if(!Array.isArray(raw))return null;
+      const m=raw.length?raw:[r.id];
+      if(!m.includes(r.id)||new Set(m).size!==m.length)return null;
+      return m.every(id=>{
+        const peer=MUSIC_ROOMS.find(x=>x.id===id&&!MUSIC_AGGREGATES.has(x.key)),p=musicState(peer),a=p?.attributes||{};
+        const q=a.group_members||[];
+        return musicAvailable(p)&&Array.isArray(q)&&JSON.stringify(q.length?q:[id])===JSON.stringify(m)&&(!a.group_leader||a.group_leader===m[0]);
+      })?m:null;
+    }
+    function musicLeader(r){const m=musicMembers(r);return m?MUSIC_ROOMS.find(x=>x.id===m[0]):null;}
+    function musicCmd(name,icon,action,room,disabled=false,other=null){
+      return {type:"music-action",name,icon,action:"music."+action,target:room.key,data:{room:room.key,action,...(other?{other}: {})},disabled:!!disabled||musicBusy,confirm:!!other};
+    }
+    const musicPick=(r)=>({type:"music-pick",name:r.name,icon:r.icon,room:r.key,sub:musicLabel(musicState(r)),selected:musicCurrent()?.key===r.key});
+    function musicLabel(st){return !st||["unknown","unavailable"].includes(st.state)?"Offline":st.state==="off"||st.state==="standby"?"Off":st.state==="playing"?"Playing":st.state==="paused"?"Paused":st.state==="buffering"?"Buffering":st.state==="idle"?"Ready":st.state;}
+    function musicItems(){
+      const r=musicCurrent(),st=musicState(r),leader=musicLeader(r),playing=musicState(leader);
+      if(detailScreen==="music-rooms")return [...MUSIC_ROOMS.map(musicPick),{...NAV("Back","music"),icon:"back"}];
+      if(detailScreen==="music-link"){
+        const members=musicMembers(r),source=!!members&&members[0]===r.id&&!MUSIC_AGGREGATES.has(r.key);
+        return [...MUSIC_ROOMS.filter(x=>x.key!==r.key&&!MUSIC_AGGREGATES.has(x.key)).map(x=>{
+          const t=musicState(x),joined=source&&members.includes(x.id);
+          const can=source&&musicHas(st,524288)&&musicHas(t,524288)&&musicAvailable(t)&&(joined||(st.state==="playing"&&["idle","on"].includes(t.state)&&JSON.stringify(musicMembers(x))===JSON.stringify([x.id])));
+          return {...musicCmd(x.name,joined?"minus":"plus",joined?"disconnect":"link",r,!can,x.key),sub:joined?"Disconnect":can?"Link":musicLabel(t)};
+        }),{...NAV("Back","music"),icon:"back"}];
+      }
+      const active=musicActive(playing),pause=["playing","buffering"].includes(playing?.state);
+      const canPlay=!!leader&&musicAvailable(playing)&&!(r.key==="spotify"&&String(st?.attributes?.source).toLowerCase()==="music assistant playback");
+      const volume=musicAvailable(st)&&musicHas(st,4)&&Number.isFinite(st.attributes?.volume_level);
+      return [
+        musicCmd("Previous","previous","previous",r,!canPlay||!active||!musicHas(playing,16)),
+        {...musicCmd(pause?"Pause":"Play",pause?"pause":"play",pause?"pause":"play",r,!canPlay||!musicHas(playing,pause?1:16384)||(!pause&&!["paused","idle","on"].includes(playing?.state))),primary:true},
+        musicCmd("Next","next","next",r,!canPlay||!active||!musicHas(playing,32)),
+        musicCmd("Volume −","minus","volume-down",r,!volume),
+        {...NAV("Rooms","music-rooms"),icon:"speaker",sub:"Select output"},
+        musicCmd("Volume +","plus","volume-up",r,!volume),
+        {...NAV("Back","back"),icon:"back"},
+        {...NAV("Link rooms","music-link"),icon:"plus",disabled:!leader||leader.id!==r.id||MUSIC_AGGREGATES.has(r.key)||!musicHas(st,524288)},
+        {...NAV("Home","home"),icon:"house"},
+      ];
+    }
+    async function sendMusicAction(item){
+      if(musicBusy||item.disabled)return;
+      musicBusy=true;renderGrid();setStatus("Sending music command…");
+      try{
+        const res=await fetch("/api/smart_glasses/glance/music_action",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify(item.data),cache:"no-store"});
+        if(res.status===401){tokenInvalid();return;}
+        if(!res.ok){let msg;try{msg=(await res.json()).message}catch{};setStatus(typeof msg==="string"?msg:"Music command unavailable");return;}
+        setStatus(item.confirm?"Room connection requested":"Music command sent");
+        try{states=await fetchStates();}catch{}
+      }catch{setStatus("Connection lost — check playback before retrying");}
+      finally{musicBusy=false;renderGrid();}
+    }
+    function musicClock(sec){if(!Number.isFinite(sec))return "—";sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");}
+    function renderMusic(){
+      const r=musicCurrent(),st=musicState(r),lead=musicLeader(r),p=musicState(lead)||st,a=p?.attributes||{};
+      const items=musicItems(),rooms=detailScreen!=="music";
+      if(focusedCellIndex>=items.length)focusedCellIndex=items.length-1;
+      $grid.classList.remove("stitchell-overview","stitchell-home","stitchell-truck","stitchell-room","stitchell-quick-room","stitchell-detail","stitchell-remote","stitchell-camera");
+      $grid.classList.add("stitchell-music");$grid.style.gridTemplateColumns="";$grid.dataset.count=String(items.length);
+      const vol=Number.isFinite(st?.attributes?.volume_level)?Math.round(st.attributes.volume_level*100)+"%":"—";
+      const title=musicAvailable(p)?(a.media_title||(p.state==="playing"?"Playing":"No track selected")):"Output offline";
+      const artist=musicAvailable(p)?(a.media_artist||a.media_album_name||(r.key==="spotify"?"Spotify":"Music Assistant")):"Open the music app on the TV to connect";
+      let pos=Number.isFinite(a.media_position)?a.media_position:null;
+      const updated=Date.parse(a.media_position_updated_at||"");
+      if(pos!==null&&p?.state==="playing"&&Number.isFinite(updated))pos+=Math.max(0,(Date.now()-updated)/1000);
+      const dur=Number.isFinite(a.media_duration)&&a.media_duration>0?a.media_duration:null;
+      if(pos!==null&&dur)pos=Math.min(pos,dur);
+      const pct=dur&&pos!==null?Math.max(0,Math.min(100,pos/dur*100)):0;
+      const memberCount=musicMembers(r)?.length||0;
+      const header=rooms?'<div class="music-intro">'+(detailScreen==="music-link"?"Link an idle, online room to "+esc(r.name)+". Tap again to confirm.":"Choose the room to control. No playback is started.")+'</div>':
+        '<div class="music-now"><div class="music-art">'+hudIcon(r.icon)+'</div><div class="music-meta"><span class="music-room-label">'+esc(r.name)+(lead&&lead.id!==r.id?" · linked to "+esc(lead.name):memberCount>1?" · "+memberCount+" rooms":"")+'</span><strong>'+esc(title)+'</strong><span>'+esc(artist)+'</span></div></div><div class="music-status"><span>'+esc(musicLabel(p))+' · Vol '+vol+'</span><span>'+musicClock(pos)+' / '+musicClock(dur)+'</span></div><div class="music-progress"><span style="width:'+pct+'%"></span></div>';
+      const armedIdx=(armed&&armed.cardIdx===currentCardIndex)?armed.cellIdx:-1;
+      $grid.innerHTML=header+'<div class="music-controls'+(rooms?" music-rooms":"")+'">'+items.map((item,i)=>'<div role="button" aria-disabled="'+!!item.disabled+'" data-idx="'+i+'" class="cell'+focusClass(i)+(i===armedIdx?' armed':'')+'" data-disabled="'+!!item.disabled+'" data-primary="'+!!item.primary+'" data-selected="'+!!item.selected+'"><div class="value">'+hudIcon(item.icon||"music")+'</div><div class="name">'+esc(item.name)+'</div>'+(item.sub?'<div class="music-sub">'+esc(item.sub)+'</div>':'')+'</div>').join("")+'</div>';
+      showPanel("grid");
     }
     // Preserve backend-configured cards. Virtual tiles are only UI shortcuts.
     function visibleItems() {
@@ -611,25 +746,16 @@
       ];
       if (detailScreen === "patio") return [NAV("Back to Room","back"),
         find("light.front_patio_1"),find("light.front_patio_2"),find("light.front_patio_3")];
-      if (detailScreen === "music") {
-        const player = "media_player.spotify_matt";
-        return [NAV("Back to Room","back"), find(player),
-          ACTION("Play / Pause","media_player.media_play_pause",player),
-          ACTION("Next Track","media_player.media_next_track",player),
-          ACTION("Previous Track","media_player.media_previous_track",player),
-          {type:"spacer"},
-          ACTION("Volume −","media_player.volume_down",player),
-          ACTION("Volume +","media_player.volume_up",player),
-          {type:"spacer"},
-          ACTION("Kitchen","media_player.select_source",player,{destination:"kitchen"}),
-          ACTION("Whole House","media_player.select_source",player,{destination:"whole_house"}),
-          ACTION("Master Bedroom","media_player.select_source",player,{destination:"master_bedroom"})];
-      }
+      if (["music","music-rooms","music-link"].includes(detailScreen)) return musicItems();
       const r=currentRoom();
       if(r && !detailScreen)return [NAV("Home","home"),roomPower(r),NAV("Individual Fixtures","fixtures"),...roomPresets(r),...legacyRoomItems(card,configured).filter(i=>i.type==="nav").map(i=>i.page==="remote"?NAV("TV Remote","tv-quick"):i)];
       return configured;
     }
     function openDetail(page) {
+      if(page==="music"&&!["music-rooms","music-link","music"].includes(detailScreen)){
+        const key=currentRoom()?.key;
+        musicSelected=key==="living"?"living":key==="master"?"bedroom":key==="kitchen"?"kitchen":null;
+      }
       if (page === "vector") { openVector(); return; }
       if (page === "camera-refresh") { loadCameraSnapshot(); return; }
       if(page==="home"){currentCardIndex=0;page="back";}
@@ -1014,7 +1140,7 @@
       $tabs.dataset.focusMode = focusMode;
       const total = cards.length;
       const idx = currentCardIndex;
-      const name = detailScreen ? ({"truck-controls":"Truck Controls",truck:"Ram 1500","truck-health":"Vehicle Health","home-status":"Home Status","global-scenes":"Scenes",fixtures:currentRoom()?.name+" Fixtures","tv-quick":(currentRoom()?.name||"")+" TV",remote:"TV Remote","remote-help":"Remote Setup",scenes:"Scenes",music:"Music",streaming:"Streaming",cameras:"Cameras","camera-front":"Front Door","camera-living":"Living Room",patio:"Patio Lights"}[detailScreen] || "Controls") : (cards[idx]?.name ?? "");
+      const name = detailScreen ? ({"truck-controls":"Truck Controls",truck:"Ram 1500","truck-health":"Vehicle Health","home-status":"Home Status","global-scenes":"Scenes",fixtures:currentRoom()?.name+" Fixtures","tv-quick":(currentRoom()?.name||"")+" TV",remote:"TV Remote","remote-help":"Remote Setup",scenes:"Scenes",music:"Stitchell Music","music-rooms":"Music · Rooms","music-link":"Music · Link Rooms",streaming:"Streaming",cameras:"Cameras","camera-front":"Front Door","camera-living":"Living Room",patio:"Patio Lights"}[detailScreen] || "Controls") : (cards[idx]?.name ?? "");
       // Wrap-around previews so the user sees what swipe-left and
       // swipe-right will yield. Skip them entirely when there's only
       // one card to avoid showing "Office  Office  Office".
@@ -1125,7 +1251,7 @@
           const state=roomState(r), idx=i*2;
           return '<article class="home-room" data-room-state="'+state+'"><div class="cell home-open'+focusClass(idx)+'" data-idx="'+idx+'" role="button" aria-label="Open '+esc(r.name)+'"><span class="room-symbol">'+hudIcon(ROOM_ICONS[r.key])+'</span><span class="home-copy"><span class="name">'+esc(r.name)+'</span><span class="room-state">'+homeStateText(state)+'</span></span></div><div class="cell home-power'+focusClass(idx+1)+'" data-idx="'+(idx+1)+'" role="button" aria-label="Toggle '+esc(r.name)+' lighting">'+hudIcon("power")+'</div></article>';
         }).join("")+'</div><div class="home-shortcuts">'+items.slice(n).map((item,i)=>{
-          const symbol=hudIcon(({"TV":"tv","Audio":"music","Scenes":"sparkles","Truck":"truck","Status":"info","VECTOR":"voice"})[item.name]||"info");
+          const symbol=hudIcon(({"TV":"tv","Audio":"music","Music":"music","Scenes":"sparkles","Truck":"truck","Status":"info","VECTOR":"voice"})[item.name]||"info");
           return '<div class="cell'+focusClass(n+i)+'" data-idx="'+(n+i)+'" role="button"><div class="value">'+symbol+'</div><div class="name">'+esc(item.name)+'</div></div>';
         }).join("")+'</div>';
       showPanel("grid");
@@ -1187,6 +1313,8 @@
       showPanel("grid");
     }
     function renderGrid() {
+      $grid.classList.remove("stitchell-music");
+      if(["music","music-rooms","music-link"].includes(detailScreen)){renderTabs();renderMusic();return;}
       if(isHome()){renderTabs();renderHomeCommand();return;}
       if(isTruck()){renderTabs();renderTruckDashboard();return;}
       if (detailScreen==="home-status") {
@@ -1332,6 +1460,8 @@
     }
 
     function fireItem(item, cellIdx) {
+      if(item.disabled){clearArmed();setStatus("Not available for this music room");return;}
+      if(item.type==="music-pick"){musicSelected=item.room;clearArmed();openDetail("music");return;}
       if (item.type === "nav") { clearArmed(); openDetail(item.page); return; }
       if(item.homePower){
         const room=ROOM_DEFS.find(r=>r.key===item.homePower);
@@ -1360,6 +1490,7 @@
         // Confirmed — fall through to actually fire.
         clearArmed();
       } else if(armed) clearArmed();
+      if(item.type==="music-action"){sendMusicAction(item);return;}
       if (item.type === "action") {
         const live = item.target && states.get(item.target);
         if (live && ["unavailable", "unknown"].includes(live.state) && item.action !== "media_player.toggle" && !["switch.outdoor_front_ram_1500_engine","lock.outdoor_front_ram_1500_doors_lock","button.outdoor_front_ram_1500_lights_horn","button.outdoor_front_ram_1500_update_data"].includes(item.target)) {
@@ -2003,7 +2134,7 @@
       const col = focusedCellIndex % cols;
 
       if (evt.key === "Escape") {
-        if (detailScreen) { openDetail(detailScreen === "streaming" ? "remote" : detailScreen==="remote"?"tv-quick":detailScreen==="truck-health"?"truck":detailScreen==="home-status"||detailScreen==="global-scenes"?"home":"back"); evt.preventDefault(); return; }
+        if (detailScreen) { openDetail(["music-rooms","music-link"].includes(detailScreen)?"music":detailScreen === "streaming" ? "remote" : detailScreen==="remote"?"tv-quick":detailScreen==="truck-health"?"truck":detailScreen==="home-status"||detailScreen==="global-scenes"?"home":"back"); evt.preventDefault(); return; }
         focusMode = "tabs";
         renderGrid();
         evt.preventDefault();

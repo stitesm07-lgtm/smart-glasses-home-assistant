@@ -22,6 +22,7 @@ Three audiences, three auth modes:
    - ``GET  /api/smart_glasses/glance/cards``
    - ``GET  /api/smart_glasses/glance/states``       — only entities on cards
    - ``POST /api/smart_glasses/glance/call_service`` — only services on cards
+   - ``POST /api/smart_glasses/glance/music_action`` — fixed Music Assistant room controls
    - ``POST /api/smart_glasses/glance/vector_note`` — fixed private backlog only
    - ``WS   /api/smart_glasses/glance/ws``            — filtered state_changed
 
@@ -956,7 +957,7 @@ def _card_entity_ids(hass: HomeAssistant, cards: list[dict[str, Any]]) -> set[st
                 "switch.outdoor_front_ram_1500_engine", "lock.outdoor_front_ram_1500_doors_lock"})
     out.update(s.entity_id for s in hass.states.async_all("light"))
     # Read-only music state for the compact Spotify/speaker page.
-    return out | _room_shortcut_ids(cards) | _GLASS_MUSIC_PLAYERS | _GLASS_TVS
+    return out | _room_shortcut_ids(cards) | _GLASS_MUSIC_PLAYERS | set(_GLASS_MUSIC_ROOMS.values()) | _GLASS_TVS
 
 
 def _augment_with_group_meta(hass: HomeAssistant, raw: dict[str, Any]) -> dict[str, Any]:
@@ -1111,6 +1112,121 @@ _GLASS_MUSIC_PLAYERS = frozenset({
     "media_player.kiras_room_speaker_2", "media_player.karsons_room_speaker_2",
     "media_player.kids_bedroom_2",
 })
+# Exact Music Assistant outputs used by Stitchell Music and SH-05.  Read
+# scope is separate from the old generic media proxy's command scope.
+_GLASS_MUSIC_ROOMS = {
+    "living": "media_player.living_room_stitchell_music",
+    "bedroom": "media_player.master_bedroom_stitchell_music",
+    "kitchen": "media_player.kitchen_display_2",
+    "master-speaker": "media_player.master_bedroom_speaker_2",
+    "karson": "media_player.karsons_room_speaker_2",
+    "kira": "media_player.kiras_room_speaker_2",
+    "kids": "media_player.kids_bedroom_2",
+    "secondary": "media_player.secondary_bedroom_2",
+    "whole-house": "media_player.whole_house_2",
+    "compatibility": "media_player.stitchell_music_compatibility",
+    "spotify": "media_player.spotify_matt",
+}
+_GLASS_MUSIC_INDIVIDUALS = frozenset(
+    eid for key, eid in _GLASS_MUSIC_ROOMS.items()
+    if key not in ("whole-house", "compatibility", "spotify")
+)
+_GLASS_MUSIC_TRANSPORT = {
+    "play": ("media_play", 16384),
+    "pause": ("media_pause", 1),
+    "previous": ("media_previous_track", 16),
+    "next": ("media_next_track", 32),
+}
+_GLASS_MUSIC_VOLUME = {"volume-down": -0.05, "volume-up": 0.05}
+_GLASS_MUSIC_IDLE = frozenset({"idle", "off", "on", "standby"})
+
+
+def _glass_music_available(state: Any) -> bool:
+    return bool(state and state.state not in ("unknown", "unavailable", "off", "standby"))
+
+
+def _glass_music_supports(state: Any, flag: int) -> bool:
+    feat = state.attributes.get("supported_features", 0) if state else 0
+    return type(feat) is int and bool(feat & flag)
+
+
+def _glass_music_members(hass: HomeAssistant, eid: str) -> list[str] | None:
+    """Trust only a reciprocal, source-first group of known individual outputs."""
+    local = hass.states.get(eid)
+    if not _glass_music_available(local):
+        return None
+    raw = local.attributes.get("group_members") or []
+    if not isinstance(raw, (list, tuple)):
+        return None
+    members = list(raw) or [eid]
+    if any(not isinstance(x, str) or x not in _GLASS_MUSIC_INDIVIDUALS for x in members):
+        return None
+    if eid not in members or len(set(members)) != len(members):
+        return None
+    for member in members:
+        state = hass.states.get(member)
+        if not _glass_music_available(state):
+            return None
+        reported = state.attributes.get("group_members") or []
+        if not isinstance(reported, (list, tuple)) or (list(reported) or [member]) != members:
+            return None
+        if state.attributes.get("group_leader") not in (None, "", members[0]):
+            return None
+    return members
+
+
+def _glass_music_plan(hass: HomeAssistant, room: str, action: str, other: str | None = None):
+    """Resolve a narrowly allowed operation against current HA state, or reject."""
+    eid = _GLASS_MUSIC_ROOMS.get(room)
+    state = hass.states.get(eid) if eid else None
+    if not eid or not _glass_music_available(state):
+        raise ValueError("Music room unavailable")
+    if action in _GLASS_MUSIC_VOLUME:
+        level = state.attributes.get("volume_level")
+        if (not _glass_music_supports(state, 4) or type(level) not in (int, float)
+                or not 0 <= level <= 1):
+            raise ValueError("Room volume unavailable")
+        return ("volume_set", eid, {"volume_level": round(max(0, min(1, level + _GLASS_MUSIC_VOLUME[action])), 2)})
+    # A virtual group is a separately configured HA player, never an inferred
+    # group leader. Only direct transport, not changing its memberships.
+    if room in ("whole-house", "compatibility", "spotify"):
+        members = [eid]
+        # Avoid controlling a Spotify account when Music Assistant owns playback.
+        if room == "spotify" and str(state.attributes.get("source", "")).lower() == "music assistant playback":
+            raise ValueError("Select the playing Music Assistant room")
+    else:
+        members = _glass_music_members(hass, eid)
+        if not members:
+            raise ValueError("Group not verified; use Stitchell Music")
+    leader = hass.states.get(members[0])
+    if action in _GLASS_MUSIC_TRANSPORT:
+        service, flag = _GLASS_MUSIC_TRANSPORT[action]
+        if not _glass_music_supports(leader, flag):
+            raise ValueError("Playback control unavailable")
+        if action == "play" and leader.state not in ("paused", "idle", "on"):
+            raise ValueError("No resumable playback")
+        if action in ("pause", "previous", "next") and leader.state not in ("playing", "paused", "buffering"):
+            raise ValueError("No active playback")
+        return (service, leader.entity_id, {})
+    if action not in ("link", "disconnect") or eid not in _GLASS_MUSIC_INDIVIDUALS or members[0] != eid:
+        raise ValueError("Select the active group leader")
+    dest = _GLASS_MUSIC_ROOMS.get(other) if other else None
+    if dest not in _GLASS_MUSIC_INDIVIDUALS or dest == eid:
+        raise ValueError("Invalid room")
+    dest_state = hass.states.get(dest)
+    if not _glass_music_supports(state, 524288) or not _glass_music_supports(dest_state, 524288):
+        raise ValueError("Room linking unsupported")
+    if action == "disconnect":
+        if dest not in members[1:]:
+            raise ValueError("Room not linked")
+        return ("unjoin", dest, {})
+    if (state.state != "playing" or not _glass_music_available(dest_state)
+            or dest_state.state not in _GLASS_MUSIC_IDLE or _glass_music_members(hass, dest) != [dest]):
+        raise ValueError("Room is busy, offline, or not independently available")
+    # Do not wake TVs, launch apps, or replace a separate queue.
+    return ("join", eid, {"group_members": members[1:] + [dest]})
+
+
 _GLASS_MUSIC_SERVICES = frozenset({"media_play_pause", "media_play", "media_pause", "media_next_track", "media_previous_track", "volume_up", "volume_down", "select_source"})
 _GLASS_TV_SOURCES = frozenset({"Netflix", "Disney+", "Prime Video", "Hulu", "Paramount+"})
 _GLASS_TV_SERVICES = frozenset({"toggle", "turn_on", "turn_off", "volume_up", "volume_down", "volume_mute", "media_play", "media_pause", "select_source"})
@@ -1444,6 +1560,69 @@ _VECTOR_NOTE_MAX_ITEMS = 200
 _VECTOR_NOTE_ID = re.compile(r"[0-9a-f]{32}")
 
 
+class GlanceMusicActionView(HomeAssistantView):
+    """Paired-only fixed Stitchell Music room controls, no arbitrary HA calls."""
+
+    url = f"{API_PREFIX}/glance/music_action"
+    name = f"{DOMAIN}:glance_music_action"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+        pairing, err = _require_glasses_pairing(self, request, hass)
+        if err is not None:
+            return err
+        assert pairing is not None
+        token_hash = pairing.get("token_hash")
+        if not isinstance(token_hash, str) or not token_hash:
+            return self.json_message("invalid token", status_code=401)
+        if not _csrf_guard(request):
+            return self.json_message("cross-origin request", status_code=403)
+        if not _call_service_rate_limit_check(hass, token_hash):
+            return self.json_message("too many commands", status_code=429)
+        raw = await _read_body_capped(request, max_bytes=512)
+        if raw is None:
+            return self.json_message("body too large", status_code=413)
+        try:
+            body = json.loads(raw)
+        except (ValueError, UnicodeError):
+            return self.json_message("invalid json", status_code=400)
+        if not isinstance(body, dict):
+            return self.json_message("invalid fields", status_code=400)
+        room, action, other = body.get("room"), body.get("action"), body.get("other")
+        if (not isinstance(room, str) or room not in _GLASS_MUSIC_ROOMS
+                or not isinstance(action, str) or action not in
+                (*_GLASS_MUSIC_TRANSPORT, *_GLASS_MUSIC_VOLUME, "link", "disconnect")):
+            return self.json_message("invalid music command", status_code=400)
+        if action in ("link", "disconnect"):
+            if (set(body) != {"room", "action", "other"} or not isinstance(other, str)
+                    or other not in _GLASS_MUSIC_ROOMS):
+                return self.json_message("invalid link command", status_code=400)
+        elif set(body) != {"room", "action"}:
+            return self.json_message("invalid music command fields", status_code=400)
+        lock = hass.data[DOMAIN].setdefault("glass_music_lock", asyncio.Lock())
+        async with lock:
+            _, err = _require_glasses_pairing(self, request, hass)
+            if err is not None:
+                return err
+            # Wait for group state to settle before accepting another operation.
+            if time.monotonic() < hass.data[DOMAIN].get("glass_music_group_until", 0):
+                return self.json_message("Room connection updating", status_code=409)
+            try:
+                service, target, data = _glass_music_plan(hass, room, action, other)
+            except ValueError as exc:
+                return self.json_message(str(exc), status_code=409)
+            try:
+                await hass.services.async_call(
+                    "media_player", service, data, target={"entity_id": target}, blocking=True
+                )
+            except Exception:  # noqa: BLE001
+                return self.json_message("Music action failed", status_code=503)
+            if action in ("link", "disconnect"):
+                hass.data[DOMAIN]["glass_music_group_until"] = time.monotonic() + 3
+        return self.json({"ok": True})
+
+
 class GlanceVectorNoteView(HomeAssistantView):
     """Submit an observation to the fixed local VECTOR engineering backlog.
 
@@ -1633,6 +1812,7 @@ ALL_VIEWS: list[type[HomeAssistantView]] = [
     GlanceStatesView,
     GlanceCameraSnapshotView,
     GlanceCallServiceView,
+    GlanceMusicActionView,
     GlanceVectorNoteView,
     GlanceWebSocketView,
 ]
