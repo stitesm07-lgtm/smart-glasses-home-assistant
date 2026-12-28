@@ -360,6 +360,15 @@
     .music-controls .cell[data-primary="true"] .name,.music-controls .cell[data-primary="true"] .value {color:#fff2cf;}
     .music-intro {color:#d5bb83;font-size:17px;line-height:1.3;padding:3px;}
     .music-rooms .cell {min-height:72px;}
+    #music-catalog-panel .catalog-output-controls {display:flex;gap:8px;}
+    #music-catalog-panel .catalog-output-controls #catalog-room {flex:2;min-width:0;text-align:left;}
+    #music-catalog-panel .catalog-output-controls #catalog-link {flex:1;}
+    #music-catalog-panel #catalog-picker {flex:1;min-height:0;overflow:auto;}
+    #music-catalog-panel #catalog-picker-title {color:#e8c477;font-size:19px;margin:0 0 9px;}
+    #music-catalog-panel #catalog-picker-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    #music-catalog-panel .catalog-output {text-align:left;display:flex;flex-direction:column;gap:3px;min-height:54px;}
+    #music-catalog-panel .catalog-output strong {font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+    #music-catalog-panel .catalog-output small {font-size:14px;color:#c5ab74;}
     /* Foreground wearable catalog. The existing Meta text composer provides dictation. */
     #music-catalog-panel {position:fixed;inset:0;z-index:1001;width:600px;height:600px;background:#000;color:var(--fg);padding:18px 24px;display:flex;flex-direction:column;gap:9px;}
     #music-catalog-panel header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #94733a;padding-bottom:8px;gap:12px;}
@@ -442,7 +451,14 @@
 
   <section id="music-catalog-panel" hidden aria-label="Stitchell Music catalog">
     <header><h1>Music Search</h1><button id="catalog-close" type="button">Back</button></header>
-    <div id="catalog-room" class="catalog-room"></div>
+    <div id="catalog-output-controls" class="catalog-output-controls">
+      <button id="catalog-room" class="catalog-room" type="button" aria-label="Choose music output"></button>
+      <button id="catalog-link" type="button">Link rooms</button>
+    </div>
+    <section id="catalog-picker" hidden aria-label="Music room selection">
+      <h2 id="catalog-picker-title"></h2>
+      <div id="catalog-picker-grid"></div>
+    </section>
     <div id="catalog-query-area">
       <input id="catalog-query" type="text" maxlength="100" autocomplete="off" aria-label="Search music" placeholder="Select to dictate or type">
       <div class="catalog-modes" style="margin-top:9px;">
@@ -641,17 +657,25 @@
     }
     const musicPick=(r)=>({type:"music-pick",name:r.name,icon:r.icon,room:r.key,sub:musicLabel(musicState(r)),selected:musicCurrent()?.key===r.key});
     function musicLabel(st){return !st||["unknown","unavailable"].includes(st.state)?"Offline":st.state==="off"||st.state==="standby"?"Off":st.state==="playing"?"Playing":st.state==="paused"?"Paused":st.state==="buffering"?"Buffering":st.state==="idle"?"Ready":st.state;}
+    const MUSIC_LINK_SOURCE_STATES=new Set(["idle","on","playing","paused"]);
+    function musicLinkSource(room){
+      const lead=musicLeader(room),st=musicState(lead);
+      return lead&&!MUSIC_AGGREGATES.has(lead.key)&&musicHas(st,524288)?lead:null;
+    }
+    function musicLinkItems(room){
+      const source=musicLinkSource(room),st=musicState(source),members=source?musicMembers(source):null;
+      return MUSIC_ROOMS.filter(x=>x.key!==(source||room)?.key&&!MUSIC_AGGREGATES.has(x.key)).map(x=>{
+        const t=musicState(x),joined=!!members?.includes(x.id);
+        const ready=musicAvailable(t)&&musicHas(t,524288);
+        const can=!!source&&ready&&(joined||(MUSIC_LINK_SOURCE_STATES.has(st.state)&&["idle","on"].includes(t.state)&&JSON.stringify(musicMembers(x))===JSON.stringify([x.id])));
+        const sub=!source?"Select a sync-capable output":!musicAvailable(t)?musicLabel(t):!musicHas(t,524288)?"No native sync":joined?"Disconnect":can?"Link":musicActive(t)?"Busy":"Group unavailable";
+        return {...musicCmd(x.name,joined?"minus":"plus",joined?"disconnect":"link",source||room,!can,x.key),sub};
+      });
+    }
     function musicItems(){
       const r=musicCurrent(),st=musicState(r),leader=musicLeader(r),playing=musicState(leader);
       if(detailScreen==="music-rooms")return [...MUSIC_ROOMS.map(musicPick),{...NAV("Back","music"),icon:"back"}];
-      if(detailScreen==="music-link"){
-        const members=musicMembers(r),source=!!members&&members[0]===r.id&&!MUSIC_AGGREGATES.has(r.key);
-        return [...MUSIC_ROOMS.filter(x=>x.key!==r.key&&!MUSIC_AGGREGATES.has(x.key)).map(x=>{
-          const t=musicState(x),joined=source&&members.includes(x.id);
-          const can=source&&musicHas(st,524288)&&musicHas(t,524288)&&musicAvailable(t)&&(joined||(st.state==="playing"&&["idle","on"].includes(t.state)&&JSON.stringify(musicMembers(x))===JSON.stringify([x.id])));
-          return {...musicCmd(x.name,joined?"minus":"plus",joined?"disconnect":"link",r,!can,x.key),sub:joined?"Disconnect":can?"Link":musicLabel(t)};
-        }),{...NAV("Back","music"),icon:"back"}];
-      }
+      if(detailScreen==="music-link")return [...musicLinkItems(r),{...NAV("Back","music"),icon:"back"}];
       const active=musicActive(playing),pause=["playing","buffering"].includes(playing?.state);
       const canPlay=!!leader&&musicAvailable(playing)&&!(r.key==="spotify"&&String(st?.attributes?.source).toLowerCase()==="music assistant playback");
       const volume=musicAvailable(st)&&musicHas(st,4)&&Number.isFinite(st.attributes?.volume_level);
@@ -664,19 +688,35 @@
         musicCmd("Volume +","plus","volume-up",r,!volume),
         {...NAV("Back","back"),icon:"back"},
         {type:"music-catalog",name:"Search",icon:"music",sub:"Tracks & playlists"},
-        {...NAV("Link rooms","music-link"),icon:"plus",disabled:!leader||leader.id!==r.id||MUSIC_AGGREGATES.has(r.key)||!musicHas(st,524288)},
+        {...NAV("Link rooms","music-link"),icon:"plus",disabled:!musicLinkSource(r),sub:musicLinkSource(r)?"Before or during play":"Select compatible output"},
       ];
     }
-    async function sendMusicAction(item){
-      if(musicBusy||item.disabled)return;
-      musicBusy=true;renderGrid();setStatus("Sending music command…");
+    async function sendMusicAction(item,report=setStatus){
+      if(musicBusy||item.disabled)return false;
+      musicBusy=true;renderGrid();report("Sending music command…");
       try{
         const res=await fetch("/api/smart_glasses/glance/music_action",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify(item.data),cache:"no-store"});
-        if(res.status===401){tokenInvalid();return;}
-        if(!res.ok){let msg;try{msg=(await res.json()).message}catch{};setStatus(typeof msg==="string"?msg:"Music command unavailable");return;}
-        setStatus(item.confirm?"Room connection requested":"Music command sent");
+        if(res.status===401){tokenInvalid();return false;}
+        if(!res.ok){let msg;try{msg=(await res.json()).message}catch{};report(typeof msg==="string"?msg:"Music command unavailable");return false;}
+        if(item.confirm){
+          const source=musicRoom(item.data.room),dest=musicRoom(item.data.other),joining=item.data.action==="link";
+          report("Waiting for room connection…");
+          // The backend serializes group commands for 3 seconds. Acknowledge
+          // success only after HA reports the expected reciprocal membership.
+          for(let attempt=0;attempt<4;attempt++){
+            await new Promise(resolve=>setTimeout(resolve,attempt===0?3200:1000));
+            try{states=await fetchStates();}catch{continue;}
+            const members=musicMembers(source);
+            if(members&&members.includes(dest.id)===joining){
+              report(joining?"Room linked":"Room disconnected");return true;
+            }
+          }
+          report("Connection requested; group not yet verified");return false;
+        }
+        report("Music command sent");
         try{states=await fetchStates();}catch{}
-      }catch{setStatus("Connection lost — check playback before retrying");}
+        return true;
+      }catch{report("Connection lost — check playback before retrying");return false;}
       finally{musicBusy=false;renderGrid();}
     }
     function musicClock(sec){if(!Number.isFinite(sec))return "—";sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");}
@@ -696,11 +736,13 @@
       if(pos!==null&&dur)pos=Math.min(pos,dur);
       const pct=dur&&pos!==null?Math.max(0,Math.min(100,pos/dur*100)):0;
       const memberCount=musicMembers(r)?.length||0;
-      const header=rooms?'<div class="music-intro">'+(detailScreen==="music-link"?"Link an idle, online room to "+esc(r.name)+". Tap again to confirm.":"Choose the room to control. No playback is started.")+'</div>':
+      const header=rooms?'<div class="music-intro">'+(detailScreen==="music-link"?"Link an idle, online room to "+esc((musicLinkSource(r)||r).name)+". Tap again to confirm.":"Choose the room to control. No playback is started.")+'</div>':
         '<div class="music-now"><div class="music-art">'+hudIcon(r.icon)+'</div><div class="music-meta"><span class="music-room-label">'+esc(r.name)+(lead&&lead.id!==r.id?" · linked to "+esc(lead.name):memberCount>1?" · "+memberCount+" rooms":"")+'</span><strong>'+esc(title)+'</strong><span>'+esc(artist)+'</span></div></div><div class="music-status"><span>'+esc(musicLabel(p))+' · Vol '+vol+'</span><span>'+musicClock(pos)+' / '+musicClock(dur)+'</span></div><div class="music-progress"><span style="width:'+pct+'%"></span></div>';
       const armedIdx=(armed&&armed.cardIdx===currentCardIndex)?armed.cellIdx:-1;
       $grid.innerHTML=header+'<div class="music-controls'+(rooms?" music-rooms":"")+'">'+items.map((item,i)=>'<div role="button" aria-disabled="'+!!item.disabled+'" data-idx="'+i+'" class="cell'+focusClass(i)+(i===armedIdx?' armed':'')+'" data-disabled="'+!!item.disabled+'" data-primary="'+!!item.primary+'" data-selected="'+!!item.selected+'"><div class="value">'+hudIcon(item.icon||"music")+'</div><div class="name">'+esc(item.name)+'</div>'+(item.sub?'<div class="music-sub">'+esc(item.sub)+'</div>':'')+'</div>').join("")+'</div>';
       showPanel("grid");
+      // The generic grid scrolls to its focus; music rooms must do so too.
+      $grid.querySelector(".cell.focused")?.scrollIntoView({block:"nearest",inline:"nearest"});
     }
     // Preserve backend-configured cards. Virtual tiles are only UI shortcuts.
     function visibleItems() {
@@ -1515,7 +1557,7 @@
     function fireItem(item, cellIdx) {
       if(item.disabled){clearArmed();setStatus("Not available for this music room");return;}
       if(item.type==="music-catalog"){clearArmed();openMusicCatalog();return;}
-      if(item.type==="music-pick"){musicSelected=item.room;clearArmed();openDetail("music");return;}
+      if(item.type==="music-pick"){musicSelected=item.room;clearArmed();openDetail("music");setStatus("Output: "+musicRoom(item.room).name);return;}
       if (item.type === "nav") { clearArmed(); openDetail(item.page); return; }
       if(item.homePower){
         const room=ROOM_DEFS.find(r=>r.key===item.homePower);
@@ -1618,13 +1660,54 @@
     const catalogPanel=document.getElementById("music-catalog-panel");
     const CATALOG_ROWS=4;
     let catalogRoom=null,catalogKind="track",catalogMode="search",catalogRows=[],catalogPage=0,catalogOffset=0,catalogMore=false,catalogPlayable=false,catalogSelection=null,catalogBusy=false,catalogPlaying=false,catalogEpoch=0,catalogRequest=null;
+    let catalogPicker=null,catalogPendingLink=null,catalogPendingLinkUntil=0,catalogNeedsRefresh=false,catalogHasLookup=false;
     const catalogStatus=t=>{catalogEl("status").textContent=t;};
     function catalogControls(){
       return Array.from(catalogPanel.querySelectorAll("button,input")).filter(b=>!b.disabled&&!b.closest("[hidden]"));
     }
     function catalogButton(id,fn){catalogEl(id).addEventListener("click",fn);}
+    function catalogOutputLabel(room){
+      if(!room)return "Choose room";
+      const st=musicState(room),leader=musicLeader(room);
+      const raw=st?.attributes?.group_members,members=MUSIC_AGGREGATES.has(room.key)?(Array.isArray(raw)?raw:[]):musicMembers(room)||[];
+      return room.name+(leader&&leader.id!==room.id?" · linked to "+leader.name:members.length>1?" · "+members.length+" rooms":"")+
+        (!musicAvailable(st)?" · "+musicLabel(st):room.key==="spotify"?" · Browse only":"");
+    }
+    function catalogPickerItems(){
+      if(catalogPicker==="link")return musicLinkItems(musicRoom(catalogRoom));
+      return MUSIC_ROOMS.map(r=>({
+        name:r.name,room:r.key,sub:musicLabel(musicState(r))+(r.key==="spotify"?" · Browse only":""),
+        selected:r.key===catalogRoom
+      }));
+    }
+    function renderCatalogPicker(){
+      const grid=catalogEl("picker-grid");grid.replaceChildren();
+      catalogEl("picker-title").textContent=catalogPicker==="link"?"Link rooms to "+(musicLinkSource(musicRoom(catalogRoom))?.name||musicRoom(catalogRoom)?.name):"Choose playback output";
+      for(const item of catalogPickerItems()){
+        const button=document.createElement("button");button.type="button";button.className="catalog-output";
+        button.disabled=catalogBusy||!!item.disabled;button.dataset.active=String(!!item.selected);
+        const title=document.createElement("strong");title.textContent=item.name;
+        const sub=document.createElement("small"),pending=!!catalogPendingLink&&item.data?.other===catalogPendingLink.other&&item.data?.action===catalogPendingLink.action;
+        sub.textContent=pending?"Tap again to confirm "+item.data.action:item.sub;
+        button.append(title,sub);
+        button.addEventListener("click",()=>catalogPicker==="link"?catalogChooseLink(item):catalogChooseRoom(item.room));
+        grid.append(button);
+        if(pending&&!button.disabled)button.focus();
+      }
+    }
     function renderCatalog(){
-      const choose=!!catalogSelection;
+      const choose=!!catalogSelection&&!catalogPicker;
+      catalogEl("room").textContent="Output: "+catalogOutputLabel(musicRoom(catalogRoom))+" ▾";
+      catalogEl("room").disabled=catalogBusy;
+      catalogEl("link").disabled=catalogBusy||!musicLinkSource(musicRoom(catalogRoom));
+      catalogEl("output-controls").hidden=!!catalogPicker;
+      catalogEl("picker").hidden=!catalogPicker;
+      catalogEl("close").textContent=catalogPicker?"Done":"Back";
+      if(catalogPicker){
+        for(const id of ["query-area","results","nav","choice"])catalogEl(id).hidden=true;
+        catalogEl("close").disabled=catalogPlaying;
+        renderCatalogPicker();return;
+      }
       catalogEl("query-area").hidden=choose;
       catalogEl("results").hidden=choose;
       catalogEl("nav").hidden=choose;
@@ -1638,7 +1721,7 @@
         catalogEl("choice-name").textContent=catalogSelection.name;
         catalogEl("choice-artist").textContent=catalogSelection.artist|| (catalogSelection.kind==="playlist"?"Playlist":"Track");
         const room=musicRoom(catalogRoom),leader=musicLeader(room),p=musicState(leader);
-        catalogEl("choice-room").textContent="Output: "+(room?.name||"Unavailable")+(leader&&leader.id!==room.id?" · linked to "+leader.name:"");
+        catalogEl("choice-room").textContent="Output: "+catalogOutputLabel(room);
         catalogEl("play").disabled=catalogBusy||!catalogPlayable;
         catalogEl("queue").disabled=catalogBusy||!catalogPlayable||!["playing","paused"].includes(p?.state);
         catalogEl("cancel").disabled=catalogPlaying;
@@ -1664,7 +1747,7 @@
       catalogRoom=musicCurrent()?.key||"spotify"; // freeze selected output across search and confirmation
       catalogKind="track";catalogMode="search";catalogRows=[];catalogPage=0;catalogOffset=0;catalogMore=false;catalogPlayable=false;catalogSelection=null;
       catalogBusy=false;catalogPlaying=false;catalogEpoch++;
-      catalogEl("room").textContent="Output: "+musicRoom(catalogRoom)?.name;
+      catalogPicker=null;catalogPendingLink=null;catalogNeedsRefresh=false;catalogHasLookup=false;
       catalogEl("query").value="";
       catalogPanel.hidden=false;document.getElementById("app").inert=true;
       catalogStatus("Search tracks or open your saved playlists.");
@@ -1673,7 +1756,7 @@
     function closeMusicCatalog(force=false){
       if(catalogPanel.hidden||(catalogPlaying&&force!==true))return;
       catalogEpoch++;catalogRequest?.abort();catalogRequest=null;catalogBusy=false;catalogPlaying=false;
-      catalogRows=[];catalogSelection=null;catalogPanel.hidden=true;
+      catalogRows=[];catalogSelection=null;catalogPicker=null;catalogPendingLink=null;catalogNeedsRefresh=false;catalogHasLookup=false;catalogPanel.hidden=true;
       document.getElementById("app").inert=false;
       catalogEl("query").blur();renderGrid();
     }
@@ -1681,7 +1764,7 @@
       if(catalogBusy)return;
       const q=catalogEl("query").value.trim();
       if(mode==="search"&&q.length<2){catalogStatus("Enter at least two characters.");catalogEl("query").focus();return;}
-      catalogMode=mode;catalogKind=kind;catalogOffset=offset;catalogPage=0;catalogRows=[];catalogMore=false;catalogPlayable=false;catalogSelection=null;
+      catalogHasLookup=true;catalogMode=mode;catalogKind=kind;catalogOffset=offset;catalogPage=0;catalogRows=[];catalogMore=false;catalogPlayable=false;catalogSelection=null;
       catalogBusy=true;const epoch=++catalogEpoch,controller=new AbortController();catalogRequest=controller;
       renderCatalog();catalogStatus(mode==="library"?"Loading your playlists…":"Searching Music Assistant…");
       const body=mode==="library"?{op:"library",room:catalogRoom,kind:"playlist",offset}:{op:"search",room:catalogRoom,kind,q};
@@ -1715,7 +1798,54 @@
       }catch{if(epoch===catalogEpoch&&!catalogPanel.hidden){catalogPlayable=false;catalogStatus("Connection interrupted. Check playback before searching again.");}}
       finally{clearTimeout(timeout);if(epoch===catalogEpoch){catalogBusy=false;catalogPlaying=false;catalogRequest=null;renderCatalog();}}
     }
-    catalogButton("close",()=>closeMusicCatalog());
+    function catalogOpenPicker(kind){
+      if(catalogBusy||catalogPlaying)return;
+      if(kind==="link"&&!musicLinkSource(musicRoom(catalogRoom)))return;
+      catalogPicker=kind;catalogPendingLink=null;
+      catalogStatus(kind==="link"?"Choose an available room, then confirm.":"Select a room. This does not start playback.");
+      renderCatalog();
+      const buttons=Array.from(catalogEl("picker-grid").querySelectorAll("button")).filter(b=>!b.disabled);
+      (buttons.find(b=>b.dataset.active==="true")||buttons[0])?.focus();
+    }
+    function catalogInvalidateOutput(){
+      // A result ticket is bound to its original output *and* group roster.
+      // Never reuse it after explicitly selecting a different room/group.
+      catalogRows=[];catalogSelection=null;catalogPlayable=false;catalogNeedsRefresh=true;
+    }
+    async function catalogReturnFromPicker(){
+      if(catalogPlaying||catalogBusy)return;
+      catalogPicker=null;catalogPendingLink=null;
+      const refresh=catalogNeedsRefresh;catalogNeedsRefresh=false;
+      renderCatalog();
+      if(refresh&&catalogHasLookup&&(catalogMode==="library"||catalogEl("query").value.trim().length>=2)){
+        await catalogLookup(catalogMode,catalogKind,catalogOffset);
+      }else{
+        catalogStatus("Output: "+musicRoom(catalogRoom)?.name+". Choose or search for music.");
+        catalogEl("room").focus();
+      }
+    }
+    async function catalogChooseRoom(key){
+      if(catalogBusy||catalogPicker!=="rooms"||!musicRoom(key))return;
+      if(key!==catalogRoom){
+        catalogRoom=key;musicSelected=key;catalogInvalidateOutput();
+      }
+      await catalogReturnFromPicker();
+    }
+    async function catalogChooseLink(item){
+      if(catalogBusy||catalogPicker!=="link"||item.disabled)return;
+      const fresh=catalogPickerItems().find(x=>x.data?.other===item.data?.other&&x.data?.action===item.data?.action&&x.data?.room===item.data?.room);
+      if(!fresh||fresh.disabled){catalogPendingLink=null;renderCatalog();catalogStatus("Room changed. Choose again.");return;}
+      if(!catalogPendingLink||Date.now()>catalogPendingLinkUntil||JSON.stringify(catalogPendingLink)!==JSON.stringify(fresh.data)){
+        catalogPendingLink=fresh.data;catalogPendingLinkUntil=Date.now()+8000;catalogStatus("Tap again to confirm "+fresh.data.action+" for "+fresh.name+".");renderCatalog();return;
+      }
+      catalogPendingLink=null;catalogInvalidateOutput();
+      catalogBusy=true;catalogPlaying=true;renderCatalog();
+      try{await sendMusicAction(fresh,catalogStatus);}
+      finally{catalogBusy=false;catalogPlaying=false;renderCatalog();catalogEl("close").focus();}
+    }
+    catalogButton("room",()=>catalogOpenPicker("rooms"));
+    catalogButton("link",()=>catalogOpenPicker("link"));
+    catalogButton("close",()=>catalogPicker?catalogReturnFromPicker():closeMusicCatalog());
     catalogButton("tracks",()=>{catalogKind="track";catalogMode="search";if(catalogEl("query").value.trim().length>=2)catalogLookup("search","track");else{catalogRows=[];catalogMore=false;catalogPage=0;catalogOffset=0;renderCatalog();catalogEl("query").focus();}});
     catalogButton("playlists",()=>{catalogKind="playlist";catalogMode="search";if(catalogEl("query").value.trim().length>=2)catalogLookup("search","playlist");else{catalogRows=[];catalogMore=false;catalogPage=0;catalogOffset=0;renderCatalog();catalogEl("query").focus();}});
     catalogButton("library",()=>catalogLookup("library","playlist"));
@@ -1728,7 +1858,7 @@
     document.addEventListener("keydown",event=>{
       if(catalogPanel.hidden)return;
       event.stopImmediatePropagation();
-      if(event.key==="Escape"){event.preventDefault();if(catalogSelection&&!catalogPlaying)catalogEl("cancel").click();else closeMusicCatalog();return;}
+      if(event.key==="Escape"){event.preventDefault();if(catalogPicker)catalogReturnFromPicker();else if(catalogSelection&&!catalogPlaying)catalogEl("cancel").click();else closeMusicCatalog();return;}
       if(document.activeElement===catalogEl("query")){
         if(event.key==="Enter"&&!event.isComposing){event.preventDefault();catalogLookup("search",catalogKind);}
         if(event.key==="ArrowDown"&&!event.isComposing){event.preventDefault();catalogEl("tracks").focus();}
@@ -1736,7 +1866,8 @@
       }
       const buttons=catalogControls(),idx=buttons.indexOf(document.activeElement);
       if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)){
-        event.preventDefault();const step=["ArrowLeft","ArrowUp"].includes(event.key)?-1:1;
+        event.preventDefault();
+        const step=catalogPicker&&event.key==="ArrowUp"?-2:catalogPicker&&event.key==="ArrowDown"?2:["ArrowLeft","ArrowUp"].includes(event.key)?-1:1;
         buttons[Math.max(0,Math.min(buttons.length-1,idx+step))]?.focus();
       }else if(event.key==="Enter"&&document.activeElement?.tagName==="BUTTON"){event.preventDefault();document.activeElement.click();}
     },true);

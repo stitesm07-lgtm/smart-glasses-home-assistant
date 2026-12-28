@@ -1,4 +1,4 @@
-# Stitchell Music on Glass (0.13.21)
+# Stitchell Music on Glass (0.13.23)
 
 Open **Music** on Home, Living Room, Kitchen or Master Bedroom. The wearable
 player observes the same fixed Music Assistant endpoints as the existing
@@ -14,8 +14,8 @@ of those interfaces.
 - Transport follows a reciprocal, allowlisted group leader, while volume
   targets only the selected output. The Spotify tile does not issue transport
   commands when Music Assistant owns Spotify playback.
-- **Link rooms** links an idle online compatible room to a playing group leader
-  or disconnects an existing follower. Confirm by tapping again. No TV app
+- **Link rooms** links an idle online compatible room to an idle, ready, playing, or paused group leader
+  or disconnects an existing follower. Confirm by tapping again. Select the leader or a verified follower; connection status is checked against the actual group roster. No TV app
   launch, wake, arbitrary target, queue replacement or compatibility fallback
   is automatically invoked. Offline/busy/unknown groups fail closed.
 - The fixed paired-glasses route accepts only room/action keys, checks fresh
@@ -25,9 +25,9 @@ of those interfaces.
 **Search** opens a foreground catalog with the wearable's ordinary text
 composer (including device dictation where supported). Search tracks or
 playlists, or choose **My playlists** for the existing Music Assistant library.
-Four results appear per page; library requests are paged. Search and browsing
+Four results appear per page; library requests are paged. The catalog has an **Output** picker and **Link rooms** control. Changing output or explicitly linking/disconnecting rooms refreshes catalog tickets, keeps the search query, and requires a fresh playback confirmation. Offline outputs are labeled; they are selectable for browsing but cannot play until ready. Unsupported native sync targets can be used through the existing Compatibility output if they are members. Search and browsing
 never start playback. Selecting a result opens an explicit confirmation with
-the fixed output room; choose Play now or Add to queue (the latter requires an
+the currently selected output room and group status; choose Play now or Add to queue (the latter requires an
 active or paused queue). Select an online Music Assistant room instead of the
 raw Spotify player to play from the catalog. The catalog returns sanitized
 metadata and short-lived, single-use pairing/room-bound selection tickets,

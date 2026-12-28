@@ -1187,7 +1187,8 @@ _GLASS_MUSIC_TRANSPORT = {
     "next": ("media_next_track", 32),
 }
 _GLASS_MUSIC_VOLUME = {"volume-down": -0.05, "volume-up": 0.05}
-_GLASS_MUSIC_IDLE = frozenset({"idle", "off", "on", "standby"})
+_GLASS_MUSIC_IDLE = frozenset({"idle", "on"})
+_GLASS_MUSIC_LINK_SOURCE = frozenset({"idle", "on", "playing", "paused"})
 
 
 def _glass_music_available(state: Any) -> bool:
@@ -1269,10 +1270,11 @@ def _glass_music_plan(hass: HomeAssistant, room: str, action: str, other: str | 
         if dest not in members[1:]:
             raise ValueError("Room not linked")
         return ("unjoin", dest, {})
-    if (state.state != "playing" or not _glass_music_available(dest_state)
+    if (state.state not in _GLASS_MUSIC_LINK_SOURCE or not _glass_music_available(dest_state)
             or dest_state.state not in _GLASS_MUSIC_IDLE or _glass_music_members(hass, dest) != [dest]):
         raise ValueError("Room is busy, offline, or not independently available")
-    # Do not wake TVs, launch apps, or replace a separate queue.
+    # Music Assistant allows temporary sync groups before and during playback.
+    # Only explicit online idle destinations may be linked; no wake or queue transfer.
     return ("join", eid, {"group_members": members[1:] + [dest]})
 
 

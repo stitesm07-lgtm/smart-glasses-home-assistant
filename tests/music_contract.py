@@ -6,7 +6,7 @@ from typing import Any
 
 src = Path(__file__).resolve().parents[1] / "custom_components/smart_glasses/views.py"
 names = {"_GLASS_MUSIC_ROOMS", "_GLASS_MUSIC_INDIVIDUALS", "_GLASS_MUSIC_TRANSPORT",
-         "_GLASS_MUSIC_VOLUME", "_GLASS_MUSIC_IDLE", "_glass_music_available",
+         "_GLASS_MUSIC_VOLUME", "_GLASS_MUSIC_IDLE", "_GLASS_MUSIC_LINK_SOURCE", "_glass_music_available",
          "_glass_music_supports", "_glass_music_members", "_glass_music_plan"}
 nodes=[]
 for node in ast.parse(src.read_text()).body:
@@ -36,6 +36,16 @@ state("karson","playing")
 assert plan(hass,"living","pause")==("media_pause",rooms["living"],{})
 assert plan(hass,"living","link","kitchen")==("join",rooms["living"],{"group_members":[rooms["kitchen"]]})
 blocked("living","link","karson")
+state("living","idle")
+assert plan(hass,"living","link","kitchen")==("join",rooms["living"],{"group_members":[rooms["kitchen"]]})
+state("living","paused")
+assert plan(hass,"living","link","kitchen")[0]=="join"
+state("living","buffering")
+blocked("living","link","kitchen")
+state("living","playing")
+state("kitchen","idle",feat=features & ~524288)
+blocked("living","link","kitchen")
+state("kitchen","idle")
 blocked("living","link","bedroom")
 blocked("living","link","spotify")
 blocked("living","link","lock.front_door")
@@ -62,4 +72,4 @@ state("kitchen","idle",level=.01)
 assert plan(hass,"kitchen","volume-down")[2]=={"volume_level":0}
 state("kitchen","idle",feat=0)
 blocked("kitchen","volume-up")
-print("PASS: fixed room roster, transport leader, per-room volume bounds, idle-only link, offline/busy rejection, unverified groups and unrelated targets blocked")
+print("PASS: fixed room roster, transport leader, per-room volume bounds, pre-playback and active link, offline/busy rejection, unverified groups and unrelated targets blocked")
